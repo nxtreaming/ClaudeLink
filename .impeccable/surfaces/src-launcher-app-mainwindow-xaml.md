@@ -52,5 +52,5 @@ THESIS: The daily starting point has two jobs, opening a Claude session and reop
 OWN-WORLD: Use the current identity and Apple-style restraint, with semantic native controls and aligned content.
 STORY: Read the browser environment state, open it, or activate the fingerprint browser and explicitly start its download.
 FIRST VIEWPORT: Two differently sized work areas at wide widths. On narrow windows the browser moves above the session so its primary action stays visible. Results stay below the actions.
-FORM: Code-led native layout. The signature interaction changes the open action to an explicit download action and keeps progress and cancellation in the browser area. Seed: none (pinned).
+FORM: Code-led native layout. The signature interaction changes the open action to an explicit download action and keeps progress and cancellation in the browser area. Seed: none (pinned). The user pinned the charcoal/coral mark with “我还是喜欢这个颜色的logo” and the opening interaction with “把独立浏览器环境，添加到首页，方便我日常使用”.
 FINISH: Review native renders for wide, narrow and missing-component states. Verify that merely opening the workbench or selecting the enhanced mode performs no large download.

@@ -183,15 +183,20 @@ struct RootView:View {
             } else if model.fingerprintDownload != nil {
                 ProgressView("正在连接下载服务…")
             } else {
-                Text(kernel?.Installed == true ? "内核已就绪" : "首次使用下载约 \(String(format:"%.2f",Double(kernel?.Bytes ?? 1_303_552_990)/1_000_000_000)) GB")
+                let label = fingerprint ? "指纹内核尚未下载" : "指纹内核按需下载"
+                Text(kernel?.Installed == true ? "指纹内核已就绪" : "\(label) · 约 \(String(format:"%.2f",Double(kernel?.Bytes ?? 1_303_552_990)/1_000_000_000)) GB")
                     .font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
             }
-            HStack {
+            if let download=model.fingerprintDownload {
+                Button("取消下载") { if download.isRunning { download.terminate() } }
+            } else { HStack {
                 Button(fingerprint && kernel?.Installed != true ? "下载并打开" : "打开浏览器") { model.manageBrowserEnvironment(delete:false) }
                     .disabled(model.browserEnvironmentBusy || (!fingerprint && model.browserEnvironmentUnavailable))
-                Button("删除环境", role:.destructive) { confirmBrowserEnvironmentDeletion=true }.disabled(!hasEnvironment || model.browserEnvironmentBusy)
-                if let download=model.fingerprintDownload { Button("取消下载") { if download.isRunning { download.terminate() } } }
-            }
+                    .buttonStyle(.bordered).foregroundStyle(Palette.color("Accent"))
+                Spacer(minLength:6)
+                Button("删除环境", role:.destructive) { confirmBrowserEnvironmentDeletion=true }
+                    .buttonStyle(.borderless).disabled(!hasEnvironment || model.browserEnvironmentBusy)
+            } }
         }.confirmationDialog("删除独立环境？",isPresented:$confirmBrowserEnvironmentDeletion,titleVisibility:.visible) {
             Button("删除环境", role:.destructive) { model.manageBrowserEnvironment(delete:true) }
         } message: {

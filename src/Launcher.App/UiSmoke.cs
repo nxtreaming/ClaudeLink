@@ -250,6 +250,9 @@ public static class UiSmoke
         if (((Button)window.FindName("OpenBrowserEnvironmentButton")).Content.ToString() != "下载并打开" ||
             BrowserKernel.GetStatus(AppPaths.Root).Installed || Directory.Exists(Path.Combine(AppPaths.Root, "fingerprint-kernel")))
             throw new InvalidOperationException("Enabling fingerprint mode should offer a download without starting it.");
+        FingerprintEnvironment.Prepare(AppPaths.Root,"en-US");
+        window.Navigate("Dashboard");
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Capture(window, Path.Combine(directory, "dashboard-fingerprint.png"));
         assertions.Add("Fingerprint mode offers an explicit download and never installs from the toggle");
         window.Navigate("Nodes"); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);

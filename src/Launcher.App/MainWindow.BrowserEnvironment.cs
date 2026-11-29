@@ -40,7 +40,8 @@ public partial class MainWindow
                 BrowserEnvironmentStatus.Text = hasEnvironment ? BrowserEnvironment.Describe(identity!) : "标准环境 · 尚未创建";
             }
             if (kernelDownload is null)
-                FingerprintKernelStatus.Text = !kernel.Supported ? "当前系统不支持此内核" : kernel.Installed ? "内核已就绪" : $"首次使用下载约 {kernel.Bytes / 1_000_000_000.0:0.00} GB";
+                FingerprintKernelStatus.Text = !kernel.Supported ? "当前系统不支持此内核" : kernel.Installed ? "指纹内核已就绪" :
+                    $"{(fingerprint ? "指纹内核尚未下载" : "指纹内核按需下载")} · 约 {kernel.Bytes / 1_000_000_000.0:0.00} GB";
             OpenBrowserEnvironmentButton.Content = fingerprint && !kernel.Installed ? "下载并打开" : "打开浏览器";
             OpenBrowserEnvironmentButton.IsEnabled = !browserEnvironmentBusy && (!fingerprint || kernel.Supported);
         }
@@ -109,6 +110,8 @@ public partial class MainWindow
             FingerprintProgress.IsIndeterminate = true;
             CancelKernelDownloadButton.Visibility = Visibility.Visible;
             CancelKernelDownloadButton.IsEnabled = true;
+            OpenBrowserEnvironmentButton.Visibility = Visibility.Collapsed;
+            DeleteBrowserEnvironmentButton.Visibility = Visibility.Collapsed;
             FingerprintKernelStatus.Text = "正在连接下载服务…";
             var progress = new Progress<BrowserKernel.Progress>(value =>
             {
@@ -132,6 +135,8 @@ public partial class MainWindow
                 kernelDownload = null;
                 FingerprintProgress.Visibility = Visibility.Collapsed;
                 CancelKernelDownloadButton.Visibility = Visibility.Collapsed;
+                OpenBrowserEnvironmentButton.Visibility = Visibility.Visible;
+                DeleteBrowserEnvironmentButton.Visibility = Visibility.Visible;
             }
         }
         var plan = FingerprintEnvironment.PrepareLaunch(AppPaths.Root, language, session.Connected ? session.Port : null);

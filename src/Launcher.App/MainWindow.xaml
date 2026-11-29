@@ -75,11 +75,11 @@
          <CheckBox x:Name="FingerprintModeCheck" Content="使用独立指纹内核" Click="FingerprintMode_Click"/>
          <TextBlock x:Name="FingerprintKernelStatus" Style="{StaticResource MutedText}" Margin="22,0,0,12"/>
          <ProgressBar x:Name="FingerprintProgress" Height="5" Minimum="0" Maximum="100" Margin="0,0,0,10" Visibility="Collapsed" AutomationProperties.Name="指纹内核下载进度"/>
-         <WrapPanel>
-          <Button x:Name="OpenBrowserEnvironmentButton" Content="打开浏览器" Click="OpenBrowserEnvironment_Click" Margin="0,0,8,6"/>
-          <Button x:Name="DeleteBrowserEnvironmentButton" Content="删除环境" Click="DeleteBrowserEnvironment_Click" IsEnabled="False" Margin="0,0,8,6"/>
-          <Button x:Name="CancelKernelDownloadButton" Content="取消下载" Click="CancelKernelDownload_Click" Visibility="Collapsed" Margin="0,0,0,6"/>
-         </WrapPanel>
+         <DockPanel LastChildFill="False">
+          <Button x:Name="OpenBrowserEnvironmentButton" Content="打开浏览器" Background="{StaticResource AccentSubtle}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" Click="OpenBrowserEnvironment_Click" Margin="0,0,8,0"/>
+          <Button x:Name="CancelKernelDownloadButton" Content="取消下载" Click="CancelKernelDownload_Click" Visibility="Collapsed"/>
+          <Button x:Name="DeleteBrowserEnvironmentButton" DockPanel.Dock="Right" Content="删除环境" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Muted}" Click="DeleteBrowserEnvironment_Click" IsEnabled="False"/>
+         </DockPanel>
         </StackPanel>
        </Border>
        <Border x:Name="SessionCard" Style="{StaticResource Card}" Padding="20">

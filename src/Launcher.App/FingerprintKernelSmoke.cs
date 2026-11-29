@@ -31,16 +31,18 @@ fetch('/result?'+encodeURIComponent(JSON.stringify({Canvas:c.toDataURL(), Render
         {
             using var download = new CancellationTokenSource(TimeSpan.FromMinutes(12));
             await BrowserKernel.InstallAsync(root, null, _ => { }, download.Token);
+            TaskCompletionSource<string>? sample = null;
+            await using var fixture = new HttpFixture(html) { ContentType = "text/html; charset=utf-8", ObserveRequest = header =>
+            {
+                const string marker = "GET /result?";
+                if (!header.StartsWith(marker, StringComparison.Ordinal)) return;
+                var end = header.IndexOf(' ', marker.Length);
+                if (end > marker.Length) Volatile.Read(ref sample)?.TrySetResult(Uri.UnescapeDataString(header[marker.Length..end]));
+            } };
             async Task<FingerprintReading> Observe(FingerprintEnvironment.LaunchPlan plan)
             {
                 var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-                await using var fixture = new HttpFixture(html) { ContentType = "text/html; charset=utf-8", ObserveRequest = header =>
-                {
-                    const string marker = "GET /result?";
-                    if (!header.StartsWith(marker, StringComparison.Ordinal)) return;
-                    var end = header.IndexOf(' ', marker.Length);
-                    if (end > marker.Length) result.TrySetResult(Uri.UnescapeDataString(header[marker.Length..end]));
-                } };
+                Volatile.Write(ref sample, result);
                 var launch = ProcessTools.Hidden(plan.Executable, [..plan.Arguments[..^1], "-headless", $"http://127.0.0.1:{fixture.Port}/"]);
                 launch.WorkingDirectory = Path.GetDirectoryName(plan.Executable)!;
                 launch.Environment["CAMOU_CONFIG_1"] = plan.Configuration;
@@ -70,7 +72,9 @@ fetch('/result?'+encodeURIComponent(JSON.stringify({Canvas:c.toDataURL(), Render
             var webglChanged = webglMeasured && original.Renderer != renewed.Renderer;
             var verified = stable && canvasChanged && fontsChanged && hardwareChanged && (!webglMeasured || webglChanged);
             AppPaths.WriteJson(output, new { Verified = verified, Stable = stable, CanvasChanged = canvasChanged, FontsChanged = fontsChanged,
-                HardwareChanged = hardwareChanged, WebGlMeasured = webglMeasured, WebGlChanged = webglChanged, Kernel = BrowserKernel.Version });
+                HardwareChanged = hardwareChanged, WebGlMeasured = webglMeasured, WebGlChanged = webglChanged, Kernel = BrowserKernel.Version,
+                CanvasStable = original.Canvas == reopened.Canvas, FontsStable = original.Fonts == reopened.Fonts,
+                HardwareStable = original.Cores == reopened.Cores, WebGlStable = original.Renderer == reopened.Renderer });
             return verified ? 0 : 1;
         }
         catch (Exception ex)
