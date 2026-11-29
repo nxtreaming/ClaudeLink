@@ -12,8 +12,8 @@ import Foundation
         }
     }
 
-    static let presets = [(width:1280,height:800,scale:100), (1360,850,110), (1240,820,120),
-                          (1280,840,125), (1200,800,133), (1120,760,150)]
+    static let presets: [(width:Int,height:Int,scale:Int)] = [(1280,800,100), (1360,850,110), (1240,820,120),
+                                                              (1280,840,125), (1200,800,133), (1120,760,150)]
     private static var root: URL { AppPaths.root.appendingPathComponent("browser-environment") }
     private static var identityFile: URL { root.appendingPathComponent("identity.json") }
     static func profile(_ identity: Identity) -> URL { root.appendingPathComponent(identity.id!.uuidString) }
@@ -52,7 +52,7 @@ import Foundation
         let preset = presets[identity.preset]
         let base = identity.language.split(separator:"-").first.map(String.init) ?? "en"
         var result = ["--user-data-dir="+profile(identity).path, "--lang="+identity.language, "--accept-lang="+identity.language+","+base,
-                      "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-quic",
+                      "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-sync", "--disable-quic",
                       "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disk-cache-size=67108864",
                       "--force-device-scale-factor=\(Double(preset.scale)/100)", "--window-size=\(preset.width),\(preset.height)"]
         if let proxyPort { result.append("--proxy-server=http://127.0.0.1:\(proxyPort)") }

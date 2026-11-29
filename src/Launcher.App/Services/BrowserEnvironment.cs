@@ -56,6 +56,7 @@ internal static class BrowserEnvironment
         info.ArgumentList.Add("--force-device-scale-factor=" + (scale / 100.0).ToString(CultureInfo.InvariantCulture));
         info.ArgumentList.Add(FormattableString.Invariant($"--window-size={width},{height}"));
         info.ArgumentList.Add("--disk-cache-size=67108864");
+        info.ArgumentList.Add("--disable-sync");
         info.ArgumentList.Add("--new-window");
         info.ArgumentList.Add("about:blank");
         return info;

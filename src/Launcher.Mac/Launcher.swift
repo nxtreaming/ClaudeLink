@@ -17,7 +17,7 @@ import Foundation
     }
     static func selectBrowser(_ preference: String) throws -> (id: String, executable: String) {
         let chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", edge="/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
-        let id = preference == "auto" ? (FileManager.default.isExecutableFile(atPath:chrome) ? "chrome" : "edge") : preference
+        let id = ["chrome","edge"].contains(preference) ? preference : (FileManager.default.isExecutableFile(atPath:chrome) ? "chrome" : "edge")
         let executable = id == "edge" ? edge : chrome
         guard FileManager.default.isExecutableFile(atPath:executable) else { throw ClientError.message("请安装所选的 Chrome 或 Edge 浏览器。") }
         return (id, executable)
