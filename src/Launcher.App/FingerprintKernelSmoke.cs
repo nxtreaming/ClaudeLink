@@ -12,9 +12,9 @@ public static partial class IntegrationSmoke
         using var workspace = new TemporaryData.TestWorkspace();
         var root = workspace.DirectoryPath;
         const string html = """
-<!doctype html><meta charset="utf-8"><script>
+<!doctype html><html lang="en"><meta charset="utf-8"><script>
 const c = document.createElement('canvas'); c.width = 220; c.height = 60;
-const ctx = c.getContext('2d'); ctx.font = '17px Arial';
+const ctx = c.getContext('2d'); ctx.font = '17px sans-serif';
 ctx.fillStyle='#142b44'; ctx.fillRect(1,2,150,28); ctx.fillStyle='#ece5cc'; ctx.fillText('Claude Link / browser test',5,24);
 const fonts=['Arial','Consolas','Cambria','Georgia','Tahoma','Segoe UI','Verdana'].map(name=>{
     ctx.font='18px "'+name+'", monospace'; return ctx.measureText('WMl final 123').width;

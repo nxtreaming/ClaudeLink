@@ -42,7 +42,7 @@ try
     FingerprintEnvironment.Forget(kernelFixture);
     var next = FingerprintEnvironment.Prepare(kernelFixture, "en-US");
     var changed = JsonNode.Parse(FingerprintEnvironment.Configuration(next))!;
-    Assert(next.Id != fingerprint.Id && new[] { "canvas:seed", "webGl:renderer", "fonts:spacing_seed", "navigator.hardwareConcurrency" }
+    Assert(next.Id != fingerprint.Id && next.Preset != fingerprint.Preset && new[] { "webGl:renderer", "fonts", "navigator.hardwareConcurrency" }
         .All(key => !JsonNode.DeepEquals(original[key], changed[key])), "A deleted identity generates different Canvas, WebGL, font and hardware configuration");
     var archive = Path.Combine(kernelFixture, "traversal.zip");
     using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create)) zip.CreateEntry("../outside-file");

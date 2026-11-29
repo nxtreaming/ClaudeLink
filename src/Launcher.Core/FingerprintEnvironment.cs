@@ -5,27 +5,27 @@ namespace Launcher.Core;
 
 public static class FingerprintEnvironment
 {
-    public sealed record Identity(Guid? Id, int Preset, int CanvasSeed, int FontSeed, string Language);
+    public sealed record Identity(Guid? Id, int Preset, string Language);
     public sealed record LaunchPlan(string Executable, string ProfilePath, string[] Arguments, string Configuration);
 
-    private sealed record Preset(int Cores, string Vendor, string Renderer, string[] Fonts);
+    private sealed record Preset(int Cores, string Vendor, string Renderer, string DefaultSansSerif, string[] Fonts);
     private static readonly Preset[] WindowsPresets =
     [
-        new(4, "Google Inc. (Intel)", "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)", ["Arial", "Calibri", "Consolas", "Segoe UI", "Tahoma", "Times New Roman"]),
-        new(8, "Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)", ["Arial", "Calibri", "Cambria", "Georgia", "Segoe UI", "Times New Roman"]),
-        new(12, "Google Inc. (AMD)", "ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)", ["Arial", "Consolas", "Segoe UI", "Trebuchet MS", "Verdana", "Times New Roman"])
+        new(4, "Google Inc. (Intel)", "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)", "Tahoma", ["Arial", "Calibri", "Consolas", "Segoe UI", "Tahoma", "Times New Roman"]),
+        new(8, "Google Inc. (NVIDIA)", "ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 SUPER Direct3D11 vs_5_0 ps_5_0, D3D11)", "Segoe UI", ["Arial", "Calibri", "Cambria", "Georgia", "Segoe UI", "Times New Roman"]),
+        new(12, "Google Inc. (AMD)", "ANGLE (AMD, AMD Radeon RX 6600 Direct3D11 vs_5_0 ps_5_0, D3D11)", "Verdana", ["Arial", "Consolas", "Segoe UI", "Trebuchet MS", "Verdana", "Times New Roman"])
     ];
     private static readonly Preset[] MacPresets =
     [
-        new(8, "Apple Inc.", "Apple M1", ["Arial", "Helvetica", "Menlo", "Times New Roman", "Verdana"]),
-        new(10, "Apple Inc.", "Apple M2 Pro", ["Arial", "Georgia", "Helvetica Neue", "Menlo", "Times New Roman"]),
-        new(12, "Apple Inc.", "Apple M3 Pro", ["Arial", "Helvetica", "Monaco", "Times New Roman", "Trebuchet MS"])
+        new(8, "Apple Inc.", "Apple M1", "Verdana", ["Arial", "Helvetica", "Menlo", "Times New Roman", "Verdana"]),
+        new(10, "Apple Inc.", "Apple M2 Pro", "Helvetica Neue", ["Arial", "Georgia", "Helvetica Neue", "Menlo", "Times New Roman"]),
+        new(12, "Apple Inc.", "Apple M3 Pro", "Trebuchet MS", ["Arial", "Helvetica", "Monaco", "Times New Roman", "Trebuchet MS"])
     ];
     private static readonly Preset[] MacIntelPresets =
     [
-        new(4, "Intel Inc.", "Intel(R) Iris(TM) Plus Graphics 650", ["Arial", "Helvetica", "Menlo", "Times New Roman", "Verdana"]),
-        new(8, "Intel Inc.", "Intel(R) UHD Graphics 630", ["Arial", "Georgia", "Helvetica Neue", "Menlo", "Times New Roman"]),
-        new(12, "ATI Technologies Inc.", "AMD Radeon Pro 5500M", ["Arial", "Helvetica", "Monaco", "Times New Roman", "Trebuchet MS"])
+        new(4, "Intel Inc.", "Intel(R) Iris(TM) Plus Graphics 650", "Verdana", ["Arial", "Helvetica", "Menlo", "Times New Roman", "Verdana"]),
+        new(8, "Intel Inc.", "Intel(R) UHD Graphics 630", "Helvetica Neue", ["Arial", "Georgia", "Helvetica Neue", "Menlo", "Times New Roman"]),
+        new(12, "ATI Technologies Inc.", "AMD Radeon Pro 5500M", "Trebuchet MS", ["Arial", "Helvetica", "Monaco", "Times New Roman", "Trebuchet MS"])
     ];
     private static Preset[] Presets => OperatingSystem.IsMacOS()
         ? BrowserKernel.Current?.Platform == "mac.arm64" ? MacPresets : MacIntelPresets
@@ -39,7 +39,7 @@ public static class FingerprintEnvironment
         BrowserKernel.EnsureUnlinked(path);
         if (!File.Exists(path)) return null;
         var identity = JsonSerializer.Deserialize<Identity>(File.ReadAllText(path));
-        if (identity is null || identity.Preset < 0 || identity.Preset >= Presets.Length || identity.CanvasSeed <= 0 || identity.FontSeed <= 0)
+        if (identity is null || identity.Preset < 0 || identity.Preset >= Presets.Length)
             throw new IOException("已保存的指纹配置无法读取。");
         return identity;
     }
@@ -53,16 +53,9 @@ public static class FingerprintEnvironment
         if (previous?.Id is not null) return previous;
         var preset = RandomNumberGenerator.GetInt32(Presets.Length - (previous is null ? 0 : 1));
         if (previous is not null && preset >= previous.Preset) preset++;
-        var identity = new Identity(Guid.NewGuid(), preset, FreshSeed(previous?.CanvasSeed), FreshSeed(previous?.FontSeed), language);
+        var identity = new Identity(Guid.NewGuid(), preset, language);
         Save(appRoot, identity);
         return identity;
-    }
-
-    private static int FreshSeed(int? previous)
-    {
-        int value;
-        do { value = RandomNumberGenerator.GetInt32(1, int.MaxValue); } while (value == previous);
-        return value;
     }
 
     private static void Save(string appRoot, Identity identity)
@@ -89,13 +82,9 @@ public static class FingerprintEnvironment
         var fallbackFonts = OperatingSystem.IsMacOS() ? new[] { "PingFang SC", "Songti SC" } : new[] { "Microsoft YaHei", "SimSun" };
         return JsonSerializer.Serialize(new Dictionary<string, object>
         {
-            ["canvas:seed"] = identity.CanvasSeed,
-            ["canvas:aaOffset"] = identity.Preset - 1,
-            ["canvas:aaCapOffset"] = true,
             ["webGl:vendor"] = preset.Vendor,
             ["webGl:renderer"] = preset.Renderer,
             ["fonts"] = preset.Fonts.Concat(fallbackFonts).ToArray(),
-            ["fonts:spacing_seed"] = identity.FontSeed,
             ["navigator.hardwareConcurrency"] = preset.Cores,
             ["navigator.language"] = identity.Language
         });
@@ -117,6 +106,7 @@ public static class FingerprintEnvironment
             ["browser.cache.disk.capacity"] = 65536,
             ["browser.cache.disk.smart_size.enabled"] = false,
             ["identity.fxaccounts.enabled"] = false,
+            ["font.name.sans-serif.x-western"] = Presets[identity.Preset].DefaultSansSerif,
             // The dedicated profile supplies a persistent rendering preset. Firefox's built-in
             // readback randomization would otherwise add a different offset on each browser restart.
             ["privacy.baselineFingerprintingProtection.overrides"] = "-CanvasRandomization,-EfficientCanvasRandomization",
