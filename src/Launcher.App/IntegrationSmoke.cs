@@ -33,6 +33,7 @@ public static partial class IntegrationSmoke
             await FeatureSmoke.RunAsync(Assert, outputPath);
             await CheckBrowserLanguagesAsync(outputPath, Assert);
             await CheckTemporaryCleanupAsync(Assert);
+            await CheckBrowserEnvironmentAsync(Assert);
             await CheckProxyChainAsync(Assert);
             await CheckNodeLatencyAsync(Assert);
 
@@ -196,10 +197,13 @@ setTimeout(()=>{ip.textContent='198.51.100.24';applyAllIpMasks();window.dynamicI
         AppPaths.WriteJson(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, "browser-language-results.json"), results);
     }
 
-    private static async Task<JsonNode> ReadNativeBrowserStateAsync(BrowserInstallation browser, string profile, string language, string url, bool privacy = false)
+    private static async Task<JsonNode> ReadNativeBrowserStateAsync(BrowserInstallation browser, string profile, string language, string url,
+        bool privacy = false, ProcessStartInfo? launch = null, Func<Task>? inspect = null)
     {
-        var info = CheckBrowser.StartInfo(browser, profile, language, null, [privacy ? "about:blank" : url]);
+        var info = launch ?? CheckBrowser.StartInfo(browser, profile, language, null, [privacy ? "about:blank" : url]);
         info.WindowStyle = ProcessWindowStyle.Hidden;
+        // A reused Chromium profile can retain the previous debugging port until the next instance writes its own.
+        File.Delete(Path.Combine(profile, "DevToolsActivePort"));
         info.ArgumentList.Add("--remote-debugging-port=0");
         info.ArgumentList.Add("--remote-debugging-address=127.0.0.1");
         // Hosted runners have no interactive desktop. Keep local verification in the actual window mode.
@@ -273,6 +277,7 @@ setTimeout(()=>{ip.textContent='198.51.100.24';applyAllIpMasks();window.dynamicI
                             var pages = JsonNode.Parse(await client.GetStringAsync("http://127.0.0.1:" + port + "/json/list", budget.Token))!.AsArray();
                             state["pages"] = pages.Count(x => x?["type"]?.ToString() == "page");
                         }
+                        if (inspect is not null) await inspect();
                         return state;
                     }
                     break;

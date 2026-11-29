@@ -57,14 +57,14 @@ public static class CheckBrowser
         });
         AppPaths.WriteJson(Path.Combine(profile, "Local State"), new { intl = new { app_locale = language } });
     }
-    public static ProcessStartInfo StartInfo(BrowserInstallation browser, string profile, string language, int? proxyPort, IEnumerable<string> targets)
+    public static ProcessStartInfo StartInfo(BrowserInstallation browser, string profile, string language, int? proxyPort, IEnumerable<string> targets, bool inheritSystemProxy = false)
     {
         var info = ProcessTools.Hidden(browser.Path);
         foreach (var arg in new[] { "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
             "--lang=" + NormalizeLanguage(language), "--accept-lang=" + LanguageList(language), "--disable-quic",
             "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" }) info.ArgumentList.Add(arg);
         if (proxyPort is { } port) info.ArgumentList.Add($"--proxy-server=http://127.0.0.1:{port}");
-        else info.ArgumentList.Add("--no-proxy-server");
+        else if (!inheritSystemProxy) info.ArgumentList.Add("--no-proxy-server");
         info.CreateNoWindow = false; info.WindowStyle = ProcessWindowStyle.Normal;
         foreach (var target in targets) info.ArgumentList.Add(target);
         return info;

@@ -7,16 +7,22 @@ enum TemporaryData {
     }
     static var systemTemp: URL { FileManager.default.temporaryDirectory.resolvingSymlinksInPath().standardizedFileURL }
 
-    static func remove(_ directory: URL, under parent: URL, prefix: String) {
+    @discardableResult static func remove(_ directory: URL, under parent: URL, prefix: String) -> Bool {
         let root = parent.standardizedFileURL
         let target = directory.standardizedFileURL
         guard target.deletingLastPathComponent().path == root.path,
               target.lastPathComponent.hasPrefix(prefix),
               UUID(uuidString: String(target.lastPathComponent.dropFirst(prefix.count))) != nil,
-              target.resolvingSymlinksInPath().path == target.path else { return }
+              target.resolvingSymlinksInPath().path == target.path else { return false }
         var entry = stat()
-        guard lstat(target.path, &entry) == 0, entry.st_uid == getuid(), (entry.st_mode & S_IFMT) == S_IFDIR else { return }
-        try? FileManager.default.removeItem(at: target)
+        guard lstat(target.path, &entry) == 0 else { return errno == ENOENT }
+        guard entry.st_uid == getuid(), (entry.st_mode & S_IFMT) == S_IFDIR else { return false }
+        do { try FileManager.default.removeItem(at: target); return true }
+        catch { return false }
+    }
+
+    static func isBrowserProfileIdle(_ profile: URL) -> Bool? {
+        runningCommands().map { !$0.contains("--user-data-dir=" + profile.path) }
     }
 
     private static func runningCommands() -> String? {

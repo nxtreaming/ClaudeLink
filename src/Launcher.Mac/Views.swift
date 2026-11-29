@@ -20,6 +20,7 @@ struct InputField:View {
     }
 }
 struct RootView:View {
+    @State private var confirmBrowserEnvironmentDeletion=false
     @ObservedObject var model:AppState
     let pages=[("工作台","square.grid.2x2"),("节点管理","point.3.connected.trianglepath.dotted"),("订阅管理","arrow.triangle.2.circlepath"),("环境设置","slider.horizontal.3"),("运行记录","list.bullet.rectangle")]
     var body:some View {
@@ -148,9 +149,29 @@ struct RootView:View {
             LabeledContent("Claude 桌面应用") { InputField("Claude 桌面应用",text:$model.settings.DesktopPath,prompt:"留空自动查找 Claude.app").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseProgram(desktop:true) } }; LabeledContent("CLI 可执行文件") { InputField("CLI 可执行文件",text:$model.settings.ClaudePath,prompt:"留空自动查找 claude").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseProgram(desktop:false) } }
             Picker("进程与核对浏览器语言",selection:$model.settings.ProcessLanguage) { ForEach(["en-US","zh-CN","ja-JP","en-GB"],id:\.self) { Text($0).tag($0) } }; Picker("核对浏览器",selection:$model.settings.CheckBrowser) { Text("自动（优先 Chrome）").tag("auto"); Text("Chrome").tag("chrome"); Text("Edge").tag("edge") }; Text("独立核对窗口应用所选语言；官方 Claude 桌面应用使用其自身语言设置。").font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
         }.disabled(model.busy || model.connected || model.nodeTesting)
+        browserEnvironmentCard
         Card { Text("临时系统环境").font(.system(size:19,weight:.semibold)); Toggle("本次临时关闭活动物理网络的 IPv6",isOn:$model.settings.DisableIPv6); Toggle("出口验证后临时匹配 macOS 系统时区",isOn:$model.settings.MatchTimeZone); Text("需要 TUN 管理员会话。修改前记录原状态，断开或启动器退出时恢复；不支持自动恢复的手动 IPv6 配置会在修改前停止。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Toggle("自定义严格预检",isOn:$model.settings.StrictChecks); Text("自定义兼容预设，不是官方防封要求：三个 IPv4 出口一致、参考地区为 US、TUN 启用、IPv6 关闭、系统时区匹配以及网页可达。地区结果仅供参考。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Button("保存设置") { model.save() }.buttonStyle(.borderedProminent) }.disabled(model.busy || model.connected || model.nodeTesting)
         Card { Text("软件更新").font(.system(size:19,weight:.semibold)); Toggle("启动时自动检查更新",isOn:$model.settings.AutoCheckUpdates).onChange(of:model.settings.AutoCheckUpdates) { model.saveQuietly() }; HStack { Text("当前版本 "+BuildInfo.version+" · macOS "+BuildInfo.arch).foregroundStyle(Palette.color("Muted")); Spacer(); Button("检查更新") { Task { await model.checkUpdate(manual:true) } }.disabled(model.updateBusy); Link("GitHub 发布页",destination:URL(string:"https://github.com/slobys/ClaudeLink/releases/latest")!) } }
     } }
+    private var browserEnvironmentCard: some View {
+        Card {
+            Text("独立浏览器环境").font(.system(size:19,weight:.semibold))
+            let name = model.browserEnvironmentUnavailable ? "无法读取环境" :
+                model.browserEnvironment.flatMap { $0.id == nil ? nil : $0.description } ?? "尚未创建"
+            Text(name)
+            Text("单独保留登录状态、网站数据和启动参数。打开时沿用当前网络，用 ⌘Q 退出独立浏览器即可结束。")
+                .font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
+            HStack {
+                Button("打开独立环境") { model.manageBrowserEnvironment(delete:false) }
+                Button("删除环境", role:.destructive) { confirmBrowserEnvironmentDeletion=true }
+                    .disabled(model.browserEnvironment?.id == nil)
+            }.disabled(model.browserEnvironmentBusy || model.browserEnvironmentUnavailable)
+        }.confirmationDialog("删除独立环境？",isPresented:$confirmBrowserEnvironmentDeletion,titleVisibility:.visible) {
+            Button("删除环境", role:.destructive) { model.manageBrowserEnvironment(delete:true) }
+        } message: {
+            Text("该环境的登录状态、书签和网站数据将清除。再次打开会创建新环境。")
+        }
+    }
     var logs:some View { VStack(alignment:.leading,spacing:16) { HStack { Text("仅记录操作与结果，不记录订阅地址、密码或完整分享链接。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Spacer(); Button("清空显示") { model.logs=[] } }; ScrollViewReader { proxy in ScrollView { LazyVStack(alignment:.leading,spacing:14) { if model.logs.isEmpty { Text("暂无运行记录。").foregroundStyle(Palette.color("Muted")) }; ForEach(model.logs) { entry in HStack(alignment:.top,spacing:14) { Text(entry.timeText).monospacedDigit().font(.system(size:13)).foregroundStyle(Palette.color("Muted")).frame(width:72,alignment:.leading); Label(entry.level.title,systemImage:entry.level.symbol).font(.system(size:13,weight:.semibold)).foregroundStyle(entry.level.color).frame(width:64,alignment:.leading); Text(entry.message).font(.system(size:16)).lineSpacing(6).foregroundStyle(entry.level == .info ? Palette.color("Ink") : entry.level.color).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading) }.id(entry.id) } }.frame(maxWidth:.infinity,alignment:.topLeading).padding(20) }.frame(maxHeight:.infinity,alignment:.top).background(Palette.color("Surface"),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Palette.color("Line"))).onChange(of:model.logs.count) { if let last=model.logs.last { proxy.scrollTo(last.id,anchor:.bottom) } } } }.frame(maxHeight:.infinity,alignment:.top) }
     func empty(_ title:String,_ detail:String,_ symbol:String) -> some View { VStack(spacing:12) { Image(systemName:symbol).font(.system(size:28)).foregroundStyle(Palette.color("Muted")); Text(title).fontWeight(.semibold); Text(detail).foregroundStyle(Palette.color("Muted")) }.padding(.vertical,54).frame(maxWidth:.infinity) }
     var nodeEditor:some View { VStack(alignment:.leading,spacing:16) { Text(model.editingNode == nil ? "添加节点" : "编辑节点").font(.system(size:23,weight:.bold)); if model.editingNode != nil { InputField("节点名称",text:$model.editorName,prompt:"节点名称") }; Text("粘贴节点分享链接、sing-box JSON 或兼容的订阅配置。").foregroundStyle(Palette.color("Muted")); TextEditor(text:$model.editor).font(.system(size:14,design:.monospaced)).frame(height:230).overlay(RoundedRectangle(cornerRadius:6).stroke(Palette.color("Line"))); HStack { Button("从剪贴板粘贴") { model.editor=NSPasteboard.general.string(forType:.string) ?? "" }; Spacer(); Button("取消") { model.showingNode=false }; Button("保存节点") { model.importNode() }.buttonStyle(.borderedProminent).disabled(model.busy || model.editor.isEmpty) } }.padding(26).frame(width:620).foregroundStyle(Palette.color("Ink")).background(Palette.color("Surface")).tint(Palette.color("Accent")) }

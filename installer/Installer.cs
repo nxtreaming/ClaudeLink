@@ -205,7 +205,7 @@ internal static class Program
                 using (var key = Registry.CurrentUser.CreateSubKey(RegistryKeyFor(target)))
                 {
                     key.SetValue("DisplayName", "Claude Link 网络启动器");
-                    key.SetValue("DisplayVersion", "1.5.3");
+                    key.SetValue("DisplayVersion", "1.6.0");
                     key.SetValue("Publisher", "Claude Link");
                     key.SetValue("InstallLocation", target);
                     long installedBytes = marker.Files.Sum(relative => new FileInfo(ChildPath(target, relative)).Length)

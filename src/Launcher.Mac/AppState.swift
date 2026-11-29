@@ -10,6 +10,9 @@ import SwiftUI
     let nodeProbe=NodeLatencyProbe(); var nodeTestTask:Task<Void,Never>?
     @Published var nodeSearch=""; @Published var nodeRegion="all"; @Published var nodeGroup="all"
     @Published var showingChain=false; var editingChain:ProxyNode?
+    @Published var browserEnvironment:BrowserEnvironment.Identity?
+    @Published var browserEnvironmentBusy=false
+    @Published var browserEnvironmentUnavailable=false
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false
     var selectedNode:ProxyNode? { settings.Nodes.first { $0.Id == settings.SelectedNodeId } ?? settings.Nodes.first }
     init(preview:Bool = false) {
@@ -19,6 +22,7 @@ import SwiftUI
         catch { let alert=NSAlert(); alert.messageText="无法启动 Claude Link"; alert.informativeText="请检查配置目录权限后重试。"; alert.runModal(); exit(1) }
         let dataRoot = AppPaths.root
         Task.detached(priority: .background) { TemporaryData.sweepBrowsers(dataRoot) }
+        refreshBrowserEnvironment()
         do { settings=try SecureSettings.load(); log("启动器已就绪。节点与订阅使用登录钥匙串密钥加密保存。") } catch { storageReadFailed=true; self.error="读取配置失败，原文件已保留。请解锁登录钥匙串后重新打开。" }
         Task { do { try await session.recover() } catch { fail("临时环境恢复未完成，请点击“恢复临时设置”。") }; if settings.AutoCheckUpdates { await checkUpdate(manual:false) } }
         monitor=Task { while !Task.isCancelled { try? await Task.sleep(for:.seconds(2)); if connected && !busy && !session.running { connected=false; report=nil; log("代理会话已退出，请重新连接。",.error); do { try await session.recover() } catch { fail("临时环境尚未恢复，请点击恢复临时设置。") } } } }
@@ -58,6 +62,26 @@ import SwiftUI
     func resolveLaunch(_ proceed:Bool) { let decision=launchDecision; launchDecision=nil; launchConfirmation=nil; decision?.resume(returning:proceed) }
     func disconnect() { resolveLaunch(false); operation?.cancel(); busy=true; Task { defer { busy=false; progress="" }; do { try await session.stop(); connected=false; report=nil; log("会话已结束，临时设置已恢复。",.success) } catch { fail(error.localizedDescription) } } }
     func browser() { Task { do { guard connected else { throw ClientError.message("请先连接节点。") }; let hidden=try await Launcher.browser(settings); log(hidden ? "已打开专用核对页，页面 IP 已隐藏；所选语言 "+settings.ProcessLanguage+"。" : "核对窗口已打开，请手动确认网页的隐藏 IP 开关。",hidden ? .success : .warning) } catch { fail(error.localizedDescription) } } }
+    private func refreshBrowserEnvironment() {
+        do { browserEnvironment=try BrowserEnvironment.load(); browserEnvironmentUnavailable=false }
+        catch { browserEnvironment=nil; browserEnvironmentUnavailable=true }
+    }
+    func manageBrowserEnvironment(delete:Bool) {
+        guard !browserEnvironmentBusy && !previewMode else { return }
+        browserEnvironmentBusy=true
+        Task {
+            defer { refreshBrowserEnvironment(); browserEnvironmentBusy=false }
+            do {
+                if delete {
+                    try await BrowserEnvironment.delete()
+                    log("独立浏览器环境已删除。",.success)
+                } else {
+                    try await BrowserEnvironment.open(settings,proxyPort:connected ? settings.ProxyPort : nil)
+                    log("已打开可复用的独立浏览器环境。",.success)
+                }
+            } catch { fail(error.localizedDescription) }
+        }
+    }
     func importNode() { guard !nodeTesting else { return }; busy=true; Task { defer { busy=false }; do {
         let parsed=try await Bridge.parse(editor)
         guard !parsed.Nodes.isEmpty else { fail(parsed.Warnings.first ?? "未识别到支持的节点。"); return }

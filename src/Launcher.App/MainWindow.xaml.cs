@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         };
         (PageTitle.Text, PageSubtitle.Text) = labels[page];
         if (page == "Nodes") RefreshNodeCards();
+        if (page == "Settings") RefreshBrowserEnvironment();
         foreach (var button in new[] { NavDashboard, NavNodes, NavSubscriptions, NavSettings, NavLogs })
         {
             var selected = (string)button.Tag == page;

@@ -39,8 +39,7 @@ internal static class TemporaryData
         try
         {
             if (!Directory.Exists(directory)) return true;
-            for (var ancestor = new DirectoryInfo(directory); ancestor is not null; ancestor = ancestor.Parent)
-                if ((ancestor.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            if (!IsUnlinkedPath(directory)) return false;
 
             var pending = new Stack<string>();
             pending.Push(directory);
@@ -58,6 +57,13 @@ internal static class TemporaryData
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    internal static bool IsUnlinkedPath(string path)
+    {
+        for (var ancestor = new DirectoryInfo(path); ancestor is not null; ancestor = ancestor.Parent)
+            if (ancestor.Attributes != (FileAttributes)(-1) && (ancestor.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        return true;
     }
 
     internal static async Task<int> SweepAsync(string root, string? testParent = null)
