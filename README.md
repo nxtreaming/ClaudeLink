@@ -31,15 +31,17 @@ Claude Link 用来自动完成使用 Claude Code 前的网络与环境准备。�
 
 节点管理采用地区卡片，支持搜索、地区和分组筛选，单击即可选择。点击 **一键测速** 可查看当前筛选节点的 HTTP 延迟，并按延迟升降序排列；测速前请先断开连接。需要住宅 IP 或其他出口时，可创建双跳链式代理：**本机 → 入口节点 → 最终出口 → 目标网站**。先添加两个节点，再创建并选择该链路。
 
+在「环境设置」可打开独立浏览器环境，保留专用的登录状态、语言和显示预设。删除后再次打开会生成新环境。工作台的一次性 IP 核对窗口继续用后清理。
+
 ## 下载安装
 
-当前版本为 **v1.5.3**，按电脑类型选择安装包：
+当前版本为 **v1.6.0**，按电脑类型选择安装包：
 
 | 你的电脑 | 下载 |
 |---|---|
-| Windows 64 位 | [EXE 安装包](https://github.com/slobys/ClaudeLink/releases/download/v1.5.3/ClaudeLink-Setup-1.5.3.exe) |
-| Mac，Apple 芯片（M 系列） | [Apple 芯片 DMG](https://github.com/slobys/ClaudeLink/releases/download/v1.5.3/ClaudeLink-1.5.3-macos-arm64.dmg) |
-| Mac，Intel 芯片 | [Intel DMG](https://github.com/slobys/ClaudeLink/releases/download/v1.5.3/ClaudeLink-1.5.3-macos-x64.dmg) |
+| Windows 64 位 | [EXE 安装包](https://github.com/slobys/ClaudeLink/releases/download/v1.6.0/ClaudeLink-Setup-1.6.0.exe) |
+| Mac，Apple 芯片（M 系列） | [Apple 芯片 DMG](https://github.com/slobys/ClaudeLink/releases/download/v1.6.0/ClaudeLink-1.6.0-macos-arm64.dmg) |
+| Mac，Intel 芯片 | [Intel DMG](https://github.com/slobys/ClaudeLink/releases/download/v1.6.0/ClaudeLink-1.6.0-macos-x64.dmg) |
 
 Windows 下载后运行 EXE；Mac 打开 DMG，把应用拖入“应用程序”。不需要预装 .NET。便携版和其他版本见 [发布页](https://github.com/slobys/ClaudeLink/releases)。
 
