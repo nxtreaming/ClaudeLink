@@ -169,7 +169,7 @@ struct RootView:View {
         let fingerprint = model.settings.FingerprintBrowserEnabled
         let kernel = model.fingerprintStatus?.Kernel
         let hasEnvironment = fingerprint ? model.fingerprintStatus?.Environment?.Id != nil : model.browserEnvironment?.id != nil
-        Card {
+        return Card {
             Label("独立浏览器",systemImage:"macwindow").font(.system(size:19,weight:.semibold))
             let name = model.browserEnvironmentUnavailable ? "无法读取环境" :
                 model.browserEnvironment.flatMap { $0.id == nil ? nil : $0.description } ?? "尚未创建"
