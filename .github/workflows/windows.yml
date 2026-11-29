@@ -23,9 +23,6 @@ jobs:
       - name: Build self-contained installer
         shell: pwsh
         run: ./scripts/build.ps1 -SkipBootstrap
-      - name: Run core, protocol, browser, WPF and installer checks
-        shell: pwsh
-        run: ./scripts/test.ps1
       - name: Verify optional browser in an isolated workspace
         if: inputs.verify_optional_browser
         shell: pwsh
@@ -35,6 +32,9 @@ jobs:
           if(-not $probe.WaitForExit(900000)){throw 'Optional browser verification timed out.'}
           Get-Content -LiteralPath $report
           if($probe.ExitCode -ne 0){throw 'Optional browser verification failed.'}
+      - name: Run core, protocol, browser, WPF and installer checks
+        shell: pwsh
+        run: ./scripts/test.ps1
       - name: Package corresponding source
         shell: pwsh
         run: ./scripts/package-source.ps1
