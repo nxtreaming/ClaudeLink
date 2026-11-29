@@ -1,8 +1,8 @@
 # v1.7.0 验证记录
 
-Windows 托管环境从固定发布地址下载并校验 Camoufox v159.0-beta.43。使用同一个本地测试页面读取 Canvas 文本渲染、WebGL 显卡字符串、字体度量和 CPU 并发数。第一次打开和退出后重开的四项读数一致，删除环境后再次启动的四项读数均有变化。该结果覆盖测试页面的读数和 Windows 浏览器内核，Mac 验证涵盖原生界面与启动配置。 [Windows 内核测试](https://github.com/slobys/ClaudeLink/actions/runs/46281147195)
+Windows 托管环境从固定发布地址下载并校验 Camoufox v159.0-beta.43。使用同一个本地测试页面读取 Canvas 文本渲染、WebGL 显卡字符串、字体度量和 CPU 并发数。第一次打开和退出后重开的四项读数一致，删除环境后再次启动的四项读数均有变化。此工作流的内核测试步骤通过，后续常规集成步骤遇到内核文件读取权限异常。相同源码的常规 Windows CI 和本机测试均通过。 [Windows 可选内核测试](https://github.com/slobys/ClaudeLink/actions/runs/46281147195)
 
-Windows 和 macOS 都将独立浏览器移入工作台。宽屏并排显示两张操作卡片，窄屏优先显示独立浏览器。Windows 原生渲染复核验证了模式切换、按需下载按钮和删除入口；绘制过程使用示例数据。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46281145024) · [macOS 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46281144984)
+Windows 和 macOS 都将独立浏览器移入工作台。宽屏并排显示两张操作卡片，窄屏优先显示独立浏览器。Windows 本机通过 76 项核心断言、16 份内核配置、107 项隔离集成检查、21 项 WPF 交互和 8 项安装检查。Mac 验证覆盖两种架构的原生构建、界面与启动配置，浏览器内核的真实网页对照使用 Windows。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46281145024) · [macOS 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46281144984)
 
 ## v1.6.0 历史验证记录
 
