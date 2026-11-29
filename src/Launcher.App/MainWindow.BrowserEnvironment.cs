@@ -130,6 +130,7 @@ public partial class MainWindow
                 throw new IOException("下载已取消，可以稍后重新打开。");
             }
             catch (OperationCanceledException) { throw new IOException("下载连接超时，请检查网络后重试。"); }
+            catch (HttpRequestException) { throw new IOException("无法下载指纹内核，请检查网络后重试。"); }
             finally
             {
                 kernelDownload = null;

@@ -86,6 +86,7 @@ public static class FingerprintEnvironment
     public static string Configuration(Identity identity)
     {
         var preset = Presets[identity.Preset];
+        var fallbackFonts = OperatingSystem.IsMacOS() ? new[] { "PingFang SC", "Songti SC" } : new[] { "Microsoft YaHei", "SimSun" };
         return JsonSerializer.Serialize(new Dictionary<string, object>
         {
             ["canvas:seed"] = identity.CanvasSeed,
@@ -93,7 +94,7 @@ public static class FingerprintEnvironment
             ["canvas:aaCapOffset"] = true,
             ["webGl:vendor"] = preset.Vendor,
             ["webGl:renderer"] = preset.Renderer,
-            ["fonts"] = preset.Fonts,
+            ["fonts"] = preset.Fonts.Concat(fallbackFonts).ToArray(),
             ["fonts:spacing_seed"] = identity.FontSeed,
             ["navigator.hardwareConcurrency"] = preset.Cores,
             ["navigator.language"] = identity.Language
@@ -116,6 +117,10 @@ public static class FingerprintEnvironment
             ["browser.cache.disk.capacity"] = 65536,
             ["browser.cache.disk.smart_size.enabled"] = false,
             ["identity.fxaccounts.enabled"] = false,
+            // The dedicated profile supplies a persistent rendering preset. Firefox's built-in
+            // readback randomization would otherwise add a different offset on each browser restart.
+            ["privacy.baselineFingerprintingProtection.overrides"] = "-CanvasRandomization,-EfficientCanvasRandomization",
+            ["privacy.fingerprintingProtection.overrides"] = "-CanvasRandomization,-EfficientCanvasRandomization",
             ["network.proxy.type"] = proxyPort.HasValue ? 1 : 5
         };
         if (proxyPort is { } port)
