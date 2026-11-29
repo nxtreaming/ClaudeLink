@@ -1,4 +1,10 @@
-# v1.6.0 验证记录
+# v1.7.0 验证记录
+
+Windows 托管环境从固定发布地址下载并校验 Camoufox v159.0-beta.43。使用同一个本地测试页面读取 Canvas 文本渲染、WebGL 显卡字符串、字体度量和 CPU 并发数。第一次打开和退出后重开的四项读数一致，删除环境后再次启动的四项读数均有变化。该结果覆盖测试页面的读数和 Windows 浏览器内核，Mac 验证涵盖原生界面与启动配置。 [Windows 内核测试](https://github.com/slobys/ClaudeLink/actions/runs/46281147195)
+
+Windows 和 macOS 都将独立浏览器移入工作台。宽屏并排显示两张操作卡片，窄屏优先显示独立浏览器。Windows 原生渲染复核验证了模式切换、按需下载按钮和删除入口；绘制过程使用示例数据。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46281145024) · [macOS 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46281144984)
+
+## v1.6.0 历史验证记录
 
 Windows 使用本地测试网页读取真实 Chromium 返回的持久 Cookie、网站存储、语言和设备缩放。重开后已有值可读，运行中的配置拒绝删除。退出并删除后，重建配置时网站数据为空且网页读取到不同缩放。一次性核对浏览器的清理也通过回归。
 
