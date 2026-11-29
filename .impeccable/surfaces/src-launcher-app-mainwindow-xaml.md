@@ -45,3 +45,12 @@ The user rejected the oversized three-column node cards in their Windows screens
 ## 1.3.3 card-height refinement
 
 The user requests another reduction in node-card height. Keep the four-column grid and existing font sizes, colors, flags and selection behavior. Use three information rows: name; region plus source/path on one line; protocol plus state. The middle line joins region and source with a centered dot, truncates when needed and exposes its complete text in a native tooltip/help. Inner height is 70, padding 10 and grid gap remains 8; the outer card is about 20% shorter than 1.3.2. Windows and macOS share this hierarchy. Verify wide/user-width, narrow, no-match and long-content states through native view rendering, never screen capture. This is a local refinement, with no new visual-world or concept selection.
+
+## Workbench browser actions
+
+THESIS: The daily starting point has two jobs, opening a Claude session and reopening a browser environment.
+OWN-WORLD: Use the current identity and Apple-style restraint, with semantic native controls and aligned content.
+STORY: Read the browser environment state, open it, or activate the fingerprint browser and explicitly start its download.
+FIRST VIEWPORT: Two differently sized work areas at wide widths. On narrow windows the browser moves above the session so its primary action stays visible. Results stay below the actions.
+FORM: Code-led native layout. The signature interaction changes the open action to an explicit download action and keeps progress and cancellation in the browser area. Seed: none (pinned).
+FINISH: Review native renders for wide, narrow and missing-component states. Verify that merely opening the workbench or selecting the enhanced mode performs no large download.

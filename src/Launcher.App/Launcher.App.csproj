@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>ClaudeNetworkLauncher</AssemblyName>
     <RootNamespace>Launcher.App</RootNamespace>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\App.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>

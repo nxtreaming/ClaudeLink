@@ -18,7 +18,7 @@
       <StackPanel><TextBlock Text="独立代理内核" Foreground="{StaticResource Ink}" FontSize="12"/>
        <TextBlock Text="sing-box 1.14.4 · x64" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,5,0,0"/></StackPanel>
      </Border>
-     <TextBlock Text="v1.6.0   /   本地加密存储" Foreground="{StaticResource Muted}" FontSize="11"/>
+     <TextBlock Text="v1.7.0   /   本地加密存储" Foreground="{StaticResource Muted}" FontSize="11"/>
     </StackPanel>
     <StackPanel>
      <Button x:Name="NavDashboard" Style="{StaticResource NavButton}" Content="工作台" Tag="Dashboard" Click="Navigate_Click"/>
@@ -61,11 +61,31 @@
    <Grid Grid.Row="2" x:Name="Workspace">
     <ScrollViewer x:Name="DashboardPage" VerticalScrollBarVisibility="Auto">
      <StackPanel Margin="0,0,3,0">
-      <Border Style="{StaticResource Card}">
+      <Grid x:Name="DashboardActions" SizeChanged="DashboardActions_SizeChanged">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition x:Name="ActionsGap" Width="16"/><ColumnDefinition x:Name="BrowserColumn" Width="2*"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="ActionsRowGap" Height="0"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Border x:Name="BrowserEnvironmentCard" Grid.Column="2" Style="{StaticResource Card}" Padding="20" VerticalAlignment="Top">
+        <StackPanel>
+         <DockPanel LastChildFill="True" Margin="0,0,0,13">
+          <Path Data="M2,4 H20 V17 H2 Z M2,8 H20 M6,6 H6.1 M9,6 H9.1" Stroke="{StaticResource Accent}" StrokeThickness="1.55" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="19" Height="16" Stretch="Uniform" Margin="0,0,10,0" VerticalAlignment="Center"/>
+          <TextBlock Text="独立浏览器" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         </DockPanel>
+         <TextBlock x:Name="BrowserEnvironmentStatus" Text="尚未创建" FontWeight="SemiBold" TextWrapping="Wrap"/>
+         <Separator Margin="0,12,0,7"/>
+         <CheckBox x:Name="FingerprintModeCheck" Content="使用独立指纹内核" Click="FingerprintMode_Click"/>
+         <TextBlock x:Name="FingerprintKernelStatus" Style="{StaticResource MutedText}" Margin="22,0,0,12"/>
+         <ProgressBar x:Name="FingerprintProgress" Height="5" Minimum="0" Maximum="100" Margin="0,0,0,10" Visibility="Collapsed" AutomationProperties.Name="指纹内核下载进度"/>
+         <WrapPanel>
+          <Button x:Name="OpenBrowserEnvironmentButton" Content="打开浏览器" Click="OpenBrowserEnvironment_Click" Margin="0,0,8,6"/>
+          <Button x:Name="DeleteBrowserEnvironmentButton" Content="删除环境" Click="DeleteBrowserEnvironment_Click" IsEnabled="False" Margin="0,0,8,6"/>
+          <Button x:Name="CancelKernelDownloadButton" Content="取消下载" Click="CancelKernelDownload_Click" Visibility="Collapsed" Margin="0,0,0,6"/>
+         </WrapPanel>
+        </StackPanel>
+       </Border>
+       <Border x:Name="SessionCard" Style="{StaticResource Card}" Padding="20">
        <StackPanel>
-        <TextBlock Text="开始一次专注的工作" FontSize="21" FontWeight="SemiBold"/>
-        <TextBlock Text="选择节点和项目，启动器会准备网络并打开所选 Claude 应用。" Style="{StaticResource MutedText}" Margin="0,8,0,19"/>
-        <TextBlock Text="使用节点" FontWeight="SemiBold" Margin="0,0,0,7"/>
+        <TextBlock Text="Claude 会话" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock Text="使用节点" FontWeight="SemiBold" Margin="0,14,0,7"/>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
          <ComboBox x:Name="NodeCombo" DisplayMemberPath="Display" SelectionChanged="NodeCombo_SelectionChanged" AutomationProperties.Name="使用节点"/>
          <Button Grid.Column="1" Content="添加节点" Margin="10,0,0,0" Click="Import_Click"/>
@@ -87,7 +107,8 @@
         </WrapPanel>
         <TextBlock x:Name="ClaudeHint" Style="{StaticResource MutedText}" Margin="0,5,0,0"/>
        </StackPanel>
-      </Border>
+       </Border>
+      </Grid>
       <UniformGrid Columns="4" Margin="0,16,0,16">
        <Border Style="{StaticResource Card}" Padding="15" Margin="0,0,10,0"><StackPanel><TextBlock Text="本地代理" Style="{StaticResource MutedText}"/><TextBlock x:Name="ProxyMetric" Text="未连接" FontSize="15" FontWeight="SemiBold" Margin="0,9,0,0"/></StackPanel></Border>
        <Border Style="{StaticResource Card}" Padding="15" Margin="0,0,10,0"><StackPanel><TextBlock Text="连接模式" Style="{StaticResource MutedText}"/><TextBlock x:Name="TunMetric" Text="进程代理" FontSize="15" FontWeight="SemiBold" Margin="0,9,0,0"/></StackPanel></Border>
@@ -265,17 +286,6 @@
         <TextBlock Text="专用核对浏览器" Margin="0,17,0,7"/>
         <ComboBox x:Name="BrowserCombo" Width="230" HorizontalAlignment="Left" DisplayMemberPath="Label" SelectedValuePath="Id"/>
         <TextBlock Text="独立窗口应用所选语言，只打开 IP 核对页并默认隐藏页面 IP；网页的设备信息中可核对实际语言。" Style="{StaticResource MutedText}" Margin="0,9,0,0"/>
-       </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
-       <StackPanel>
-        <TextBlock Text="独立浏览器环境" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,8"/>
-        <TextBlock x:Name="BrowserEnvironmentStatus" Text="尚未创建" Margin="0,0,0,6"/>
-        <TextBlock Text="单独保留登录状态、网站数据和启动参数。打开时沿用当前网络，关闭独立窗口即可结束。" Style="{StaticResource MutedText}" Margin="0,0,0,12"/>
-        <WrapPanel>
-         <Button x:Name="OpenBrowserEnvironmentButton" Content="打开独立环境" Click="OpenBrowserEnvironment_Click" Margin="0,0,10,0"/>
-         <Button x:Name="DeleteBrowserEnvironmentButton" Content="删除环境" Click="DeleteBrowserEnvironment_Click" IsEnabled="False"/>
-        </WrapPanel>
        </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}" Margin="0,0,0,16">

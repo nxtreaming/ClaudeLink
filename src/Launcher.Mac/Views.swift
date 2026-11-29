@@ -21,6 +21,7 @@ struct InputField:View {
 }
 struct RootView:View {
     @State private var confirmBrowserEnvironmentDeletion=false
+    @State private var workspaceWidth:CGFloat=0
     @ObservedObject var model:AppState
     let pages=[("工作台","square.grid.2x2"),("节点管理","point.3.connected.trianglepath.dotted"),("订阅管理","arrow.triangle.2.circlepath"),("环境设置","slider.horizontal.3"),("运行记录","list.bullet.rectangle")]
     var body:some View {
@@ -88,6 +89,7 @@ struct RootView:View {
                     ScrollView {
                         VStack(alignment:.leading,spacing:18) { pageContent }
                             .padding(.bottom,6).frame(maxWidth:.infinity,alignment:.leading)
+                            .onGeometryChange(for:CGFloat.self,of:{ $0.size.width }) { workspaceWidth=$0 }
                     }.scrollIndicators(.automatic).onChange(of:model.previewScrollCheck) { if !model.previewScrollCheck.isEmpty { reader.scrollTo("checks",anchor:model.previewScrollCheck == "top" ? .top : .bottom) } }
                 }
             }
@@ -122,16 +124,17 @@ struct RootView:View {
         default: settings
         }
     }
-    var subtitle:String { switch model.page { case "工作台":"选择节点，准备网络并打开 Claude。"; case "节点管理":"管理手动添加及订阅导入的节点。"; case "订阅管理":"更新订阅，失败时保留原有节点。"; case "环境设置":"选择本次会话的代理、客户端和临时环境。"; default:"按时间查看操作结果与恢复状态。" } }
+    var subtitle:String { switch model.page { case "工作台":"启动 Claude 会话，或打开已保存的浏览器环境。"; case "节点管理":"管理手动添加及订阅导入的节点。"; case "订阅管理":"更新订阅，失败时保留原有节点。"; case "环境设置":"选择本次会话的代理、客户端和临时环境。"; default:"按时间查看操作结果与恢复状态。" } }
     var dashboard:some View {
         Group {
-            Card {
-                Text("准备一次工作会话").font(.system(size:21,weight:.semibold)); Text("官方桌面客户端使用 TUN；CLI 可使用独立进程代理。").foregroundStyle(Palette.color("Muted"))
-                VStack(alignment:.leading,spacing:9) { Text("使用节点").fontWeight(.semibold); HStack { Picker("使用节点",selection:Binding(get:{model.selectedNode?.Id ?? ""},set:{model.settings.SelectedNodeId=$0})) { if model.settings.Nodes.isEmpty { Text("请先添加节点").tag("") }; ForEach(model.settings.Nodes) { Text($0.display).tag($0.Id) } }.labelsHidden().frame(maxWidth:.infinity).disabled(model.connected || model.busy || model.nodeTesting); Button("添加节点") { model.editingNode=nil; model.editor=""; model.editorName=""; model.showingNode=true }.disabled(model.connected || model.busy || model.nodeTesting) } }
-                if let node=model.selectedNode, node.isChain { Text("本机 → "+ProxyChain.path(node,model.settings.Nodes)+" → 目标网站").foregroundStyle(Palette.color("Accent")).font(.system(size:13)) }
-                VStack(alignment:.leading,spacing:9) { Text("项目文件夹").fontWeight(.semibold); HStack { InputField("项目文件夹",text:$model.settings.ProjectDirectory,prompt:"项目文件夹").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseDirectory() } } }
-                Toggle("TUN 虚拟网卡",isOn:$model.settings.TunEnabled).disabled(model.settings.LaunchTarget == "desktop" || model.connected || model.busy); if model.settings.LaunchTarget == "desktop" { Text("桌面客户端需要 TUN，连接时按系统提示授权。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")) }
-                HStack { Button(model.settings.LaunchTarget == "desktop" ? "准备并打开 Claude 桌面客户端" : "准备并启动 Claude Code CLI") { model.run(true) }.buttonStyle(.borderedProminent); Button(model.connected ? "重新检测" : "连接并检测") { model.run(false) }; Button("断开") { model.disconnect() }.disabled(!model.connected) }.disabled(model.busy || model.nodeTesting)
+            if workspaceWidth >= 805 {
+                HStack(alignment:.top,spacing:16) {
+                    sessionCard.frame(maxWidth:.infinity)
+                    browserEnvironmentCard.frame(width:max(295,workspaceWidth * 0.36))
+                }
+            } else {
+                browserEnvironmentCard
+                sessionCard
             }
             HStack(spacing:12) { metric("本地代理",model.connected ? "127.0.0.1:\(model.settings.ProxyPort)" : "未连接",model.connected ? .success : .pending); metric("连接模式",model.connected ? (model.session.tun ? "TUN 已启用" : "进程代理") : "待连接",model.connected ? .info : .pending); metric("API 连通性",model.report.map { $0.apiReachable ? "HTTPS 可达" : "未通过" } ?? "待检测",model.report.map { $0.apiReachable ? .success : .error } ?? .pending) }
             Card {
@@ -141,6 +144,16 @@ struct RootView:View {
             }.id("checks")
         }
     }
+    private var sessionCard: some View {
+            Card {
+                Text("Claude 会话").font(.system(size:19,weight:.semibold))
+                VStack(alignment:.leading,spacing:9) { Text("使用节点").fontWeight(.semibold); HStack { Picker("使用节点",selection:Binding(get:{model.selectedNode?.Id ?? ""},set:{model.settings.SelectedNodeId=$0})) { if model.settings.Nodes.isEmpty { Text("请先添加节点").tag("") }; ForEach(model.settings.Nodes) { Text($0.display).tag($0.Id) } }.labelsHidden().frame(maxWidth:.infinity).disabled(model.connected || model.busy || model.nodeTesting); Button("添加节点") { model.editingNode=nil; model.editor=""; model.editorName=""; model.showingNode=true }.disabled(model.connected || model.busy || model.nodeTesting) } }
+                if let node=model.selectedNode, node.isChain { Text("本机 → "+ProxyChain.path(node,model.settings.Nodes)+" → 目标网站").foregroundStyle(Palette.color("Accent")).font(.system(size:13)) }
+                VStack(alignment:.leading,spacing:9) { Text("项目文件夹").fontWeight(.semibold); HStack { InputField("项目文件夹",text:$model.settings.ProjectDirectory,prompt:"项目文件夹").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseDirectory() } } }
+                Toggle("TUN 虚拟网卡",isOn:$model.settings.TunEnabled).disabled(model.settings.LaunchTarget == "desktop" || model.connected || model.busy); if model.settings.LaunchTarget == "desktop" { Text("桌面客户端需要 TUN，连接时按系统提示授权。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")) }
+                HStack { Button(model.settings.LaunchTarget == "desktop" ? "打开 Claude 桌面端" : "启动 Claude Code CLI") { model.run(true) }.buttonStyle(.borderedProminent); Button(model.connected ? "重新检测" : "连接并检测") { model.run(false) }; Button("断开") { model.disconnect() }.disabled(!model.connected) }.disabled(model.busy || model.nodeTesting)
+            }
+    }
     func metric(_ label:String,_ value:String,_ level:Level) -> some View { VStack(alignment:.leading,spacing:9) { Text(label).font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Text(value).font(.system(size:16,weight:.semibold)).foregroundStyle(level.color) }.frame(maxWidth:.infinity,alignment:.leading).padding(18).background(Palette.color("Surface"),in:RoundedRectangle(cornerRadius:12)).overlay(RoundedRectangle(cornerRadius:12).stroke(Palette.color("Line"))) }
     var nodes:some View { NodeCatalog(model:model) }
     var subscriptions:some View { SubscriptionCatalog(model:model) }
@@ -149,23 +162,36 @@ struct RootView:View {
             LabeledContent("Claude 桌面应用") { InputField("Claude 桌面应用",text:$model.settings.DesktopPath,prompt:"留空自动查找 Claude.app").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseProgram(desktop:true) } }; LabeledContent("CLI 可执行文件") { InputField("CLI 可执行文件",text:$model.settings.ClaudePath,prompt:"留空自动查找 claude").textFieldStyle(.roundedBorder); Button("浏览…") { model.chooseProgram(desktop:false) } }
             Picker("进程与核对浏览器语言",selection:$model.settings.ProcessLanguage) { ForEach(["en-US","zh-CN","ja-JP","en-GB"],id:\.self) { Text($0).tag($0) } }; Picker("核对浏览器",selection:$model.settings.CheckBrowser) { Text("自动（优先 Chrome）").tag("auto"); Text("Chrome").tag("chrome"); Text("Edge").tag("edge") }; Text("独立核对窗口应用所选语言；官方 Claude 桌面应用使用其自身语言设置。").font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
         }.disabled(model.busy || model.connected || model.nodeTesting)
-        browserEnvironmentCard
         Card { Text("临时系统环境").font(.system(size:19,weight:.semibold)); Toggle("本次临时关闭活动物理网络的 IPv6",isOn:$model.settings.DisableIPv6); Toggle("出口验证后临时匹配 macOS 系统时区",isOn:$model.settings.MatchTimeZone); Text("需要 TUN 管理员会话。修改前记录原状态，断开或启动器退出时恢复；不支持自动恢复的手动 IPv6 配置会在修改前停止。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Toggle("自定义严格预检",isOn:$model.settings.StrictChecks); Text("自定义兼容预设，不是官方防封要求：三个 IPv4 出口一致、参考地区为 US、TUN 启用、IPv6 关闭、系统时区匹配以及网页可达。地区结果仅供参考。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Button("保存设置") { model.save() }.buttonStyle(.borderedProminent) }.disabled(model.busy || model.connected || model.nodeTesting)
         Card { Text("软件更新").font(.system(size:19,weight:.semibold)); Toggle("启动时自动检查更新",isOn:$model.settings.AutoCheckUpdates).onChange(of:model.settings.AutoCheckUpdates) { model.saveQuietly() }; HStack { Text("当前版本 "+BuildInfo.version+" · macOS "+BuildInfo.arch).foregroundStyle(Palette.color("Muted")); Spacer(); Button("检查更新") { Task { await model.checkUpdate(manual:true) } }.disabled(model.updateBusy); Link("GitHub 发布页",destination:URL(string:"https://github.com/slobys/ClaudeLink/releases/latest")!) } }
     } }
     private var browserEnvironmentCard: some View {
+        let fingerprint = model.settings.FingerprintBrowserEnabled
+        let kernel = model.fingerprintStatus?.Kernel
+        let hasEnvironment = fingerprint ? model.fingerprintStatus?.Environment?.Id != nil : model.browserEnvironment?.id != nil
         Card {
-            Text("独立浏览器环境").font(.system(size:19,weight:.semibold))
+            Label("独立浏览器",systemImage:"macwindow").font(.system(size:19,weight:.semibold))
             let name = model.browserEnvironmentUnavailable ? "无法读取环境" :
                 model.browserEnvironment.flatMap { $0.id == nil ? nil : $0.description } ?? "尚未创建"
-            Text(name)
-            Text("单独保留登录状态、网站数据和启动参数。打开时沿用当前网络，用 ⌘Q 退出独立浏览器即可结束。")
-                .font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
+            Text(fingerprint ? (hasEnvironment ? "指纹环境 · 已保存" : "指纹环境 · 尚未创建") : name).fontWeight(.semibold)
+            Divider()
+            Toggle("使用独立指纹内核",isOn:$model.settings.FingerprintBrowserEnabled)
+                .disabled(model.browserEnvironmentBusy).onChange(of:model.settings.FingerprintBrowserEnabled) { model.saveQuietly() }
+            if let state=model.fingerprintProgress {
+                if state.Stage == "extract" { ProgressView("正在解包内核…") }
+                else { ProgressView("已下载 \(state.Bytes * 100 / max(1,state.Total))%",value:Double(state.Bytes),total:Double(max(1,state.Total))) }
+            } else if model.fingerprintDownload != nil {
+                ProgressView("正在连接下载服务…")
+            } else {
+                Text(kernel?.Installed == true ? "内核已就绪" : "首次使用下载约 \(String(format:"%.2f",Double(kernel?.Bytes ?? 1_303_552_990)/1_000_000_000)) GB")
+                    .font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
+            }
             HStack {
-                Button("打开独立环境") { model.manageBrowserEnvironment(delete:false) }
-                Button("删除环境", role:.destructive) { confirmBrowserEnvironmentDeletion=true }
-                    .disabled(model.browserEnvironment?.id == nil)
-            }.disabled(model.browserEnvironmentBusy || model.browserEnvironmentUnavailable)
+                Button(fingerprint && kernel?.Installed != true ? "下载并打开" : "打开浏览器") { model.manageBrowserEnvironment(delete:false) }
+                    .disabled(model.browserEnvironmentBusy || (!fingerprint && model.browserEnvironmentUnavailable))
+                Button("删除环境", role:.destructive) { confirmBrowserEnvironmentDeletion=true }.disabled(!hasEnvironment || model.browserEnvironmentBusy)
+                if let download=model.fingerprintDownload { Button("取消下载") { if download.isRunning { download.terminate() } } }
+            }
         }.confirmationDialog("删除独立环境？",isPresented:$confirmBrowserEnvironmentDeletion,titleVisibility:.visible) {
             Button("删除环境", role:.destructive) { model.manageBrowserEnvironment(delete:true) }
         } message: {

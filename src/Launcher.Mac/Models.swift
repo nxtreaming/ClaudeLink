@@ -29,6 +29,7 @@ struct Settings: Codable {
     var ProjectDirectory = FileManager.default.homeDirectoryForCurrentUser.path
     var ProxyPort = 17890; var TunEnabled = true; var StrictChecks = true; var DisableIPv6 = true; var MatchTimeZone = true
     var ProcessLanguage = "en-US"; var CheckBrowser = "auto"; var LaunchTarget = "desktop"; var ClaudePath = ""; var DesktopPath = ""; var AutoCheckUpdates = true
+    var FingerprintBrowserEnabled = false
 }
 enum Level: String, Codable, CaseIterable {
     case info, success, warning, error, pending

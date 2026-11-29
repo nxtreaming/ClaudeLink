@@ -3,8 +3,10 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using Launcher.App.Services;
+using Launcher.Core;
 
 namespace Launcher.App;
 
@@ -235,7 +237,21 @@ public static class UiSmoke
         Capture(window, Path.Combine(directory, "update-notice.png"));
         window.Width = 1000; window.Height = 740; window.Navigate("Dashboard");
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var browserCard = (Border)window.FindName("BrowserEnvironmentCard");
+        var sessionCard = (Border)window.FindName("SessionCard");
+        if (Grid.GetColumn(browserCard) != 0 || Grid.GetRow(sessionCard) != 2)
+            throw new InvalidOperationException("Browser actions did not remain above the session at the minimum window width.");
+        assertions.Add("Narrow workbench places the independent browser shortcut above the session");
         Capture(window, Path.Combine(directory, "dashboard-small.png"));
+        var mode = (CheckBox)window.FindName("FingerprintModeCheck");
+        mode.IsChecked = true;
+        mode.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (((Button)window.FindName("OpenBrowserEnvironmentButton")).Content.ToString() != "下载并打开" ||
+            BrowserKernel.GetStatus(AppPaths.Root).Installed || Directory.Exists(Path.Combine(AppPaths.Root, "fingerprint-kernel")))
+            throw new InvalidOperationException("Enabling fingerprint mode should offer a download without starting it.");
+        Capture(window, Path.Combine(directory, "dashboard-fingerprint.png"));
+        assertions.Add("Fingerprint mode offers an explicit download and never installs from the toggle");
         window.Navigate("Nodes"); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Capture(window, Path.Combine(directory, "nodes-small.png"));
         AppPaths.WriteJson(Path.Combine(directory, "ui-results.json"), new { Passed = assertions.Count, Checks = assertions });

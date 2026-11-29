@@ -125,8 +125,8 @@ internal static class TemporaryData
         try
         {
             var info = ProcessTools.PowerShellStartInfo("$session=(Get-Process -Id $PID).SessionId; " +
-                "$processes=@(Get-CimInstance Win32_Process -Filter \"SessionId=$session\" | Where-Object { $_.Name -in 'chrome.exe','msedge.exe','ClaudeNetworkLauncher.exe','sing-box.exe' }); " +
-                "if($processes | Where-Object { -not $_.CommandLine -and $_.Name -in 'chrome.exe','msedge.exe' }){exit 1}; " +
+                "$processes=@(Get-CimInstance Win32_Process -Filter \"SessionId=$session\" | Where-Object { $_.Name -in 'chrome.exe','msedge.exe','camoufox.exe','ClaudeNetworkLauncher.exe','sing-box.exe' }); " +
+                "if($processes | Where-Object { -not $_.CommandLine -and $_.Name -in 'chrome.exe','msedge.exe','camoufox.exe' }){exit 1}; " +
                 "ConvertTo-Json -InputObject @($processes | Where-Object CommandLine | ForEach-Object CommandLine) -Compress");
             // Match PowerShell's UTF-8 output so Unicode profile paths survive the process snapshot.
             info.StandardOutputEncoding = Encoding.UTF8;

@@ -4,6 +4,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      verify_optional_browser:
+        description: 'Verify the on-demand fingerprint browser with its pinned download and a loopback fixture'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -21,6 +26,15 @@ jobs:
       - name: Run core, protocol, browser, WPF and installer checks
         shell: pwsh
         run: ./scripts/test.ps1
+      - name: Verify optional browser in an isolated workspace
+        if: inputs.verify_optional_browser
+        shell: pwsh
+        run: |
+          $report=Join-Path $PWD 'artifacts/fingerprint-kernel-results.json'
+          $probe=Start-Process -FilePath 'artifacts/publish/ClaudeNetworkLauncher.exe' -ArgumentList @('--verify-fingerprint-kernel',('"'+$report+'"')) -WindowStyle Hidden -PassThru
+          if(-not $probe.WaitForExit(900000)){throw 'Optional browser verification timed out.'}
+          Get-Content -LiteralPath $report
+          if($probe.ExitCode -ne 0){throw 'Optional browser verification failed.'}
       - name: Package corresponding source
         shell: pwsh
         run: ./scripts/package-source.ps1

@@ -22,7 +22,7 @@ enum TemporaryData {
     }
 
     static func isBrowserProfileIdle(_ profile: URL) -> Bool? {
-        runningCommands().map { !$0.contains("--user-data-dir=" + profile.path) }
+        runningCommands().map { !$0.contains("--user-data-dir=" + profile.path) && !$0.contains("-profile " + profile.path) }
     }
 
     private static func runningCommands() -> String? {

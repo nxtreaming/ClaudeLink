@@ -10,21 +10,50 @@ try
     var input = await Console.In.ReadToEndAsync();
     if (Encoding.UTF8.GetByteCount(input) > 16 * 1024 * 1024) throw new FormatException("请求内容过大。");
     var request = JsonNode.Parse(input) ?? throw new FormatException("请求为空。");
-    object result = request["operation"]?.ToString() switch
+    var operation = request["operation"]?.ToString();
+    if (operation == "install-browser-kernel")
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var signal = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM,
+            context => { context.Cancel = true; cancellation.Cancel(); });
+        await BrowserKernel.InstallAsync(RequiredRoot(request), request["proxyPort"]?.GetValue<int>(),
+            progress => Console.WriteLine(JsonSerializer.Serialize(progress)), cancellation.Token);
+        Console.WriteLine(JsonSerializer.Serialize(BrowserKernel.GetStatus(RequiredRoot(request))));
+        return 0;
+    }
+    object result = operation switch
     {
         "parse" => Parse(request),
         "config" => Config(request),
         "merge" => Merge(request),
         "latency-config" => NodeLatency.Build(request["selected"]!.Deserialize<List<ProxyNode>>()!, request["nodes"]!.Deserialize<List<ProxyNode>>()!, request["port"]!.GetValue<int>(), request["secret"]!.ToString()),
+        "browser-kernel-status" => new { Kernel = BrowserKernel.GetStatus(RequiredRoot(request)), Environment = FingerprintEnvironment.Load(RequiredRoot(request)), ProfilePath = FingerprintEnvironment.ProfilePath(RequiredRoot(request)) },
+        "fingerprint-launch" => FingerprintEnvironment.PrepareLaunch(RequiredRoot(request), request["language"]?.ToString() ?? "en-US", request["proxyPort"]?.GetValue<int>()),
+        "fingerprint-forget" => ForgetFingerprint(request),
         _ => throw new FormatException("不支持的操作。")
     };
     Console.Write(JsonSerializer.Serialize(result, JsonDefaults.Pretty));
     return 0;
 }
-catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException or IOException)
+catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException or IOException or HttpRequestException or OperationCanceledException or UnauthorizedAccessException)
 {
-    Console.Write(JsonSerializer.Serialize(new { Error = ex is FormatException ? ex.Message : "节点或配置无效，请检查格式。" }));
+    Console.WriteLine(JsonSerializer.Serialize(new { Error = ex switch
+    {
+        FormatException or IOException => ex.Message,
+        HttpRequestException => "无法下载内核，请检查网络后重试。",
+        OperationCanceledException => "下载已取消或网络等待超时。",
+        _ => "节点或配置无效，请检查格式。"
+    } }));
     return 1;
+}
+
+static string RequiredRoot(JsonNode request) => request["root"]?.ToString() is { } value && Path.IsPathFullyQualified(value)
+    ? value : throw new FormatException("数据目录无效。");
+
+static object ForgetFingerprint(JsonNode request)
+{
+    FingerprintEnvironment.Forget(RequiredRoot(request));
+    return new { Removed = true };
 }
 
 static object Parse(JsonNode request)

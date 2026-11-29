@@ -61,6 +61,7 @@ public sealed class LauncherSettings
     public bool MatchTimeZone { get; set; } = true;
     public string ProcessLanguage { get; set; } = "en-US";
     public string CheckBrowser { get; set; } = "auto";
+    public bool FingerprintBrowserEnabled { get; set; }
     public string ClaudePath { get; set; } = "";
     public string LaunchTarget { get; set; } = "desktop";
     public string DesktopPath { get; set; } = "";

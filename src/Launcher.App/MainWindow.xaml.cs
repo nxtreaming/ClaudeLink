@@ -74,7 +74,7 @@ public partial class MainWindow : Window
         LogsPage.Visibility = page == "Logs" ? Visibility.Visible : Visibility.Collapsed;
         var labels = new Dictionary<string, (string, string)>
         {
-            ["Dashboard"] = ("工作台", "从节点到 Claude Code，一处准备就绪。"),
+            ["Dashboard"] = ("工作台", "启动 Claude 会话，或打开已保存的浏览器环境。"),
             ["Nodes"] = ("节点管理", "按地区选择节点，或通过链式代理使用指定出口。"),
             ["Subscriptions"] = ("订阅管理", "添加一次，随时更新。节点内容在本机解析。"),
             ["Settings"] = ("环境设置", "按需选择本次会话的代理与临时环境。"),
@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         };
         (PageTitle.Text, PageSubtitle.Text) = labels[page];
         if (page == "Nodes") RefreshNodeCards();
-        if (page == "Settings") RefreshBrowserEnvironment();
+        if (page == "Dashboard") RefreshBrowserEnvironment();
         foreach (var button in new[] { NavDashboard, NavNodes, NavSubscriptions, NavSettings, NavLogs })
         {
             var selected = (string)button.Tag == page;

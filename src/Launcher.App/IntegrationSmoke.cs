@@ -490,6 +490,7 @@ setTimeout(()=>{ip.textContent='198.51.100.24';applyAllIpMasks();window.dynamicI
         public string UsageHeader { get; set; } = "";
         public string ContentType { get; set; } = "text/plain; charset=utf-8";
         public string LastRequest { get; private set; } = "";
+        public Action<string>? ObserveRequest { get; init; }
         public string LastTunnelRequest { get; private set; } = "";
         public int Requests => requests;
         public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -525,6 +526,7 @@ setTimeout(()=>{ip.textContent='198.51.100.24';applyAllIpMasks();window.dynamicI
                     }
                     Interlocked.Increment(ref requests);
                     LastRequest = request;
+                    ObserveRequest?.Invoke(request);
                     var body = Encoding.UTF8.GetBytes(Body);
                     var header = Encoding.ASCII.GetBytes($"HTTP/1.1 {StatusCode} Fixture\r\nContent-Type: {ContentType}\r\n{(UsageHeader.Length>0 ? "subscription-userinfo: "+UsageHeader+"\r\n" : "")}Content-Length: {body.Length}\r\nConnection: close\r\n\r\n");
                     await stream.WriteAsync(header, cancellation.Token); await stream.WriteAsync(body, cancellation.Token);

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using System.IO.Compression;
 using Launcher.Core;
 
 var checks = new List<string>();
@@ -30,6 +31,27 @@ Assert(defaults.TunEnabled && defaults.StrictChecks && defaults.DisableIPv6 && d
 var previous = System.Text.Json.JsonSerializer.Deserialize<LauncherSettings>("{\"TunEnabled\":false,\"StrictChecks\":false,\"DisableIPv6\":false,\"MatchTimeZone\":false,\"ProcessLanguage\":\"zh-CN\",\"CheckBrowser\":\"edge\"}")!;
 Assert(!previous.TunEnabled && !previous.StrictChecks && !previous.DisableIPv6 && !previous.MatchTimeZone && previous.ProcessLanguage == "zh-CN" && previous.CheckBrowser == "edge", "Existing explicit preferences survive the new default presets");
 Assert(defaults.Nodes.Count == 0 && defaults.Subscriptions.Count == 0 && defaults.ClaudePath == "" && defaults.DesktopPath == "", "Preset contains no personal nodes, subscriptions or executable paths");
+var kernelFixture = Path.Combine(output, "kernel-fixture-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(kernelFixture);
+try
+{
+    Assert(!defaults.FingerprintBrowserEnabled && !BrowserKernel.GetStatus(kernelFixture).Installed && !Directory.EnumerateFileSystemEntries(kernelFixture).Any(), "Fingerprint mode is opt-in and inspecting it creates no files");
+    var fingerprint = FingerprintEnvironment.Prepare(kernelFixture, "en-US");
+    Assert(FingerprintEnvironment.Prepare(kernelFixture, "ja-JP") == fingerprint, "Saved fingerprint identity and language remain stable across launches");
+    var original = JsonNode.Parse(FingerprintEnvironment.Configuration(fingerprint))!;
+    FingerprintEnvironment.Forget(kernelFixture);
+    var next = FingerprintEnvironment.Prepare(kernelFixture, "en-US");
+    var changed = JsonNode.Parse(FingerprintEnvironment.Configuration(next))!;
+    Assert(next.Id != fingerprint.Id && new[] { "canvas:seed", "webGl:renderer", "fonts:spacing_seed", "navigator.hardwareConcurrency" }
+        .All(key => !JsonNode.DeepEquals(original[key], changed[key])), "A deleted identity generates different Canvas, WebGL, font and hardware configuration");
+    var archive = Path.Combine(kernelFixture, "traversal.zip");
+    using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create)) zip.CreateEntry("../outside-file");
+    var rejectedArchive = false;
+    try { await BrowserKernel.ExtractAsync(archive, Path.Combine(kernelFixture, "payload"), CancellationToken.None); }
+    catch (IOException) { rejectedArchive = true; }
+    Assert(rejectedArchive && !File.Exists(Path.Combine(kernelFixture, "outside-file")), "Optional browser extraction rejects paths outside the staging directory");
+}
+finally { Directory.Delete(kernelFixture, recursive: true); }
 var vless = One($"vless://{uuid}@example.com:443?security=tls&sni=example.com&type=ws&path=%2Fproxy&host=cdn.example.com#测试节点");
 var vlessData = JsonNode.Parse(vless.OutboundJson)!;
 Assert(vless.Name == "测试节点" && vlessData["transport"]!["path"]!.ToString() == "/proxy", "VLESS TLS WebSocket percent decoding");

@@ -13,6 +13,9 @@ import SwiftUI
     @Published var browserEnvironment:BrowserEnvironment.Identity?
     @Published var browserEnvironmentBusy=false
     @Published var browserEnvironmentUnavailable=false
+    @Published var fingerprintStatus:FingerprintBrowser.Status?
+    @Published var fingerprintProgress:FingerprintBrowser.Progress?
+    @Published var fingerprintDownload:Process?
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false
     var selectedNode:ProxyNode? { settings.Nodes.first { $0.Id == settings.SelectedNodeId } ?? settings.Nodes.first }
     init(preview:Bool = false) {
@@ -23,6 +26,7 @@ import SwiftUI
         let dataRoot = AppPaths.root
         Task.detached(priority: .background) { TemporaryData.sweepBrowsers(dataRoot) }
         refreshBrowserEnvironment()
+        Task { fingerprintStatus=try? await FingerprintBrowser.status() }
         do { settings=try SecureSettings.load(); log("启动器已就绪。节点与订阅使用登录钥匙串密钥加密保存。") } catch { storageReadFailed=true; self.error="读取配置失败，原文件已保留。请解锁登录钥匙串后重新打开。" }
         Task { do { try await session.recover() } catch { fail("临时环境恢复未完成，请点击“恢复临时设置”。") }; if settings.AutoCheckUpdates { await checkUpdate(manual:false) } }
         monitor=Task { while !Task.isCancelled { try? await Task.sleep(for:.seconds(2)); if connected && !busy && !session.running { connected=false; report=nil; log("代理会话已退出，请重新连接。",.error); do { try await session.recover() } catch { fail("临时环境尚未恢复，请点击恢复临时设置。") } } } }
@@ -72,7 +76,9 @@ import SwiftUI
         Task {
             defer { refreshBrowserEnvironment(); browserEnvironmentBusy=false }
             do {
-                if delete {
+                if settings.FingerprintBrowserEnabled {
+                    try await manageFingerprint(delete:delete)
+                } else if delete {
                     try await BrowserEnvironment.delete()
                     log("独立浏览器环境已删除。",.success)
                 } else {
@@ -81,6 +87,22 @@ import SwiftUI
                 }
             } catch { fail(error.localizedDescription) }
         }
+    }
+    private func manageFingerprint(delete: Bool) async throws {
+        defer { fingerprintDownload=nil; fingerprintProgress=nil }
+        if delete {
+            try await FingerprintBrowser.delete()
+            log("指纹环境已删除。",.success)
+        } else {
+            let kernel = try await FingerprintBrowser.status().Kernel
+            if !kernel.Installed {
+                try await FingerprintBrowser.install(connected ? settings.ProxyPort : nil,
+                    started:{ fingerprintDownload=$0 },progress:{ fingerprintProgress=$0 })
+            }
+            try await FingerprintBrowser.open(settings.ProcessLanguage,port:connected ? settings.ProxyPort : nil)
+            log("已打开独立指纹浏览器。",.success)
+        }
+        fingerprintStatus=try await FingerprintBrowser.status()
     }
     func importNode() { guard !nodeTesting else { return }; busy=true; Task { defer { busy=false }; do {
         let parsed=try await Bridge.parse(editor)
