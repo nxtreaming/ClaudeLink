@@ -16,6 +16,9 @@ import SwiftUI
     @Published var fingerprintStatus:FingerprintBrowser.Status?
     @Published var fingerprintProgress:FingerprintBrowser.Progress?
     @Published var fingerprintDownload:Process?
+    @Published var showingClaudeProbe=false
+    @Published var showingStorage=false
+    @Published var connectionStartFailed=false
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false
     var selectedNode:ProxyNode? { settings.Nodes.first { $0.Id == settings.SelectedNodeId } ?? settings.Nodes.first }
     init(preview:Bool = false) {
@@ -29,7 +32,7 @@ import SwiftUI
         Task { fingerprintStatus=try? await FingerprintBrowser.status() }
         do { settings=try SecureSettings.load(); log("启动器已就绪。节点与订阅使用登录钥匙串密钥加密保存。") } catch { storageReadFailed=true; self.error="读取配置失败，原文件已保留。请解锁登录钥匙串后重新打开。" }
         Task { do { try await session.recover() } catch { fail("临时环境恢复未完成，请点击“恢复临时设置”。") }; if settings.AutoCheckUpdates { await checkUpdate(manual:false) } }
-        monitor=Task { while !Task.isCancelled { try? await Task.sleep(for:.seconds(2)); if connected && !busy && !session.running { connected=false; report=nil; log("代理会话已退出，请重新连接。",.error); do { try await session.recover() } catch { fail("临时环境尚未恢复，请点击恢复临时设置。") } } } }
+        monitor=Task { while !Task.isCancelled { try? await Task.sleep(for:.seconds(2)); if connected && !busy && !session.running { connected=false; report=nil; connectionStartFailed=true; log("代理会话已退出，请重新连接。",.error); do { try await session.recover() } catch { fail("临时环境尚未恢复，请点击恢复临时设置。") } } } }
     }
     func log(_ text:String,_ level:Level = .info) { let clean=text.replacingOccurrences(of:#"https?://\S+"#,with:"[地址已隐藏]",options:.regularExpression); logs.append(LogEntry(message:clean,level:level)); if logs.count > 500 { logs.removeFirst(logs.count-500) } }
     func fail(_ text:String) { error=text; log(text,.error) }
@@ -43,7 +46,15 @@ import SwiftUI
             do {
                 guard let node=selectedNode else { throw ClientError.message("请先添加节点或订阅。") }
                 guard FileManager.default.fileExists(atPath:settings.ProjectDirectory) else { throw ClientError.message("项目文件夹不存在，请重新选择。") }
-                if !session.running { progress="正在准备本地代理；TUN 模式请允许系统管理员授权…"; try await session.start(node:node,settings:settings); connected=true; log(session.tun ? "内置 TUN 与本地代理已启动。" : "本地进程代理已启动。",.success) }
+                if !session.running {
+                    progress="正在准备本地代理；TUN 模式请允许系统管理员授权…"
+                    do { try await session.start(node:node,settings:settings) }
+                    catch is CancellationError { throw CancellationError() }
+                    catch { connectionStartFailed=true; throw error }
+                    connectionStartFailed=false
+                    connected=true
+                    log(session.tun ? "内置 TUN 与本地代理已启动。" : "本地进程代理已启动。",.success)
+                }
                 progress="正在检测出口与 API 连通性…"; var result=await Web.check(port:settings.ProxyPort,tun:session.tun,ipv6:session.ipv6Disabled); try Task.checkCancellation()
                 if settings.MatchTimeZone && !result.zone.isEmpty { progress="正在匹配系统时区…"; try await session.matchZone(result.zone); result.zoneMatches=true; Web.rows(&result); log("系统时区已临时匹配，会话结束后恢复。",.success) }
                 report=result; log(result.basicReady ? "API 基础网络可达；账户授权由官方客户端确认。" : "基础网络检测未通过，请查看结果并检查节点。",result.basicReady ? .success : .error)
@@ -111,7 +122,7 @@ import SwiftUI
         else { settings.Nodes.append(contentsOf:parsed.Nodes); if settings.SelectedNodeId == nil { settings.SelectedNodeId=parsed.Nodes.first?.Id } }
         saveQuietly(); showingNode=false; log("节点已保存，共 \(parsed.Nodes.count) 个。",.success); for warning in parsed.Warnings { log(warning,.warning) }
     } catch { fail("节点未保存，请检查分享链接或配置格式。") } } }
-    func selectNode(_ node:ProxyNode) { guard !connected && !busy && !nodeTesting else { return }; settings.SelectedNodeId=node.Id; report=nil; saveQuietly() }
+    func selectNode(_ node:ProxyNode) { guard !connected && !busy && !nodeTesting else { return }; settings.SelectedNodeId=node.Id; report=nil; connectionStartFailed=false; saveQuietly() }
     func editChain(_ node:ProxyNode?=nil) { guard !connected && !busy && !nodeTesting else { return }; editingChain=node; showingChain=true }
     func saveChain(_ name:String,_ entry:String,_ exit:String) throws {
         guard !connected && !busy && !nodeTesting else { throw ClientError.message("请先断开当前会话。") }

@@ -33,6 +33,15 @@ import SwiftUI
             model.page="订阅管理"; window.setContentSize(NSSize(width:1040,height:740));try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("subscriptions-small.png"))
             let demoSubscriptions=model.settings.Subscriptions;model.settings.Subscriptions=Array(demoSubscriptions.suffix(2));try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("subscriptions-states.png"));model.settings.Subscriptions=[];try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("subscriptions-empty.png"));model.settings.Subscriptions=demoSubscriptions;window.setContentSize(NSSize(width:1280,height:850))
             model.page="节点管理"; model.fillLatencyPreview(); model.nodeSort=1; try await Task.sleep(for:.milliseconds(500)); try saveView(view,to:url.appendingPathComponent("nodes-latency.png")); model.nodeSort=0
+            model.settings.ClaudeProbeNodeIds=Array(model.settings.Nodes.prefix(3).map(\.Id))
+            model.showingClaudeProbe=true; try await Task.sleep(for:.milliseconds(700))
+            guard let probeSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing Claude probe sheet") }
+            try saveView(probeSheet,to:url.appendingPathComponent("claude-probe.png"))
+            model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
+            model.page="环境设置"; model.showingStorage=true; try await Task.sleep(for:.milliseconds(800))
+            guard let storageSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing storage sheet") }
+            try saveView(storageSheet,to:url.appendingPathComponent("storage.png"))
+            model.showingStorage=false; try await Task.sleep(for:.milliseconds(400)); model.page="节点管理"
             model.nodeTesting=true; model.nodeTestProgress="测速 3 / 10 · 界面示例"; try await Task.sleep(for:.milliseconds(500)); try saveView(view,to:url.appendingPathComponent("nodes-latency-running.png")); model.nodeTesting=false; model.nodeTestProgress="界面示例 · 非实测数据"
             model.page="节点管理"; model.nodeSearch="没有匹配的示例";try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("nodes-empty.png"));model.nodeSearch=""
             window.setContentSize(NSSize(width:1040,height:740));try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("nodes-small.png"));window.setContentSize(NSSize(width:1280,height:850))
@@ -40,7 +49,9 @@ import SwiftUI
             if let sheet=window.sheets.first?.contentView {try saveView(sheet,to:url.appendingPathComponent("chain-editor.png"))};model.showingChain=false;try await Task.sleep(for:.milliseconds(500))
             if var broken=model.editingChain {broken.ChainNodeIds[1]="missing";model.editingChain=broken};model.showingChain=true;try await Task.sleep(for:.milliseconds(700))
             if let sheet=window.sheets.first?.contentView {try saveView(sheet,to:url.appendingPathComponent("chain-editor-error.png"))};model.showingChain=false;try await Task.sleep(for:.milliseconds(500))
-            model.page="工作台"; try await Task.sleep(for:.milliseconds(500)); model.previewScrollCheck="top"; try await Task.sleep(for:.milliseconds(500)); view.layoutSubtreeIfNeeded()
+            model.page="工作台"; try await Task.sleep(for:.milliseconds(750))
+            try saveView(view,to:url.appendingPathComponent("diagnosis.png"))
+            model.previewScrollCheck="top"; try await Task.sleep(for:.milliseconds(500)); view.layoutSubtreeIfNeeded()
             if let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) { view.cacheDisplay(in:view.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])!.write(to:url.appendingPathComponent("checks.png")) }
             model.previewScrollCheck="bottom"; try await Task.sleep(for:.milliseconds(500)); view.layoutSubtreeIfNeeded()
             if let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) { view.cacheDisplay(in:view.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])!.write(to:url.appendingPathComponent("checks-bottom.png")) }

@@ -27,13 +27,17 @@ import Foundation
         let prefs = ["intl":["accept_languages":languages,"selected_languages":languages]]
         try AppPaths.write(JSONSerialization.data(withJSONObject:prefs),to:profile.appendingPathComponent("Default/Preferences"))
     }
-    static func browser(_ settings: Settings) async throws -> Bool {
+    static func browser(_ settings: Settings, login: Bool = false) async throws -> Bool {
         let executable = try selectBrowser(settings.CheckBrowser).executable
         let browserId = UUID().uuidString
         let profile = AppPaths.root.appendingPathComponent("browser-"+browserId)
         let language = settings.ProcessLanguage
         try prepareBrowserProfile(profile, language:language)
-        let process=Process(); process.executableURL=URL(fileURLWithPath:executable); process.arguments=["--user-data-dir="+profile.path,"--lang="+language,"--accept-lang="+language+",en","--no-first-run","--no-default-browser-check","--disable-background-mode","--remote-debugging-port=0","--remote-debugging-address=127.0.0.1","--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp","--proxy-server=http://127.0.0.1:\(settings.ProxyPort)","--new-window","about:blank"]; process.standardOutput=FileHandle.nullDevice; process.standardError=FileHandle.nullDevice
+        let process=Process(); process.executableURL=URL(fileURLWithPath:executable)
+        process.arguments=["--user-data-dir="+profile.path,"--lang="+language,"--accept-lang="+language+",en","--no-first-run","--no-default-browser-check","--disable-background-mode","--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp","--proxy-server=http://127.0.0.1:\(settings.ProxyPort)","--new-window"]
+        if !login { process.arguments! += ["--remote-debugging-port=0","--remote-debugging-address=127.0.0.1"] }
+        process.arguments!.append(login ? Web.claudeLoginURL : "about:blank")
+        process.standardOutput=FileHandle.nullDevice; process.standardError=FileHandle.nullDevice
         do { try process.run() }
         catch { TemporaryData.remove(profile, under: AppPaths.root, prefix: "browser-"); throw error }
         let monitor = Process()
@@ -42,6 +46,6 @@ import Foundation
         monitor.standardOutput = FileHandle.nullDevice; monitor.standardError = FileHandle.nullDevice
         do { try monitor.run() }
         catch { Task.detached { await TemporaryData.watchBrowser(browserId) } }
-        return try await BrowserPrivacy.configure(profile)
+        return login ? false : try await BrowserPrivacy.configure(profile)
     }
 }

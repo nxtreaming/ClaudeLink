@@ -50,7 +50,41 @@ public static partial class IntegrationSmoke
         await NodeLatencyProbe.RunAsync([tlsNode],[tlsNode],(id,result)=>results[id]=result,CancellationToken.None,$"https://127.0.0.1:{untrusted.Port}/latency",900);
         assert(results[tlsNode.Id].State==LatencyState.Failed && untrusted.Requests==0,"HTTPS latency rejects an untrusted certificate without bypassing TLS verification");
         assert(!SessionController.PendingRecovery().Any(),"Unprivileged latency does not create environment recovery records or change network settings");
+        await CheckClaudeProbeAsync(assert);
         await BenchmarkLatencyAsync(assert);
+    }
+
+    private static async Task CheckClaudeProbeAsync(Action<bool,string> assert)
+    {
+        await using var endpoint = new LatencyFixture(encrypted: true, responseStatus: 401);
+        await using var healthy = new DelayRelay(endpoint.Port, 20);
+        await using var timeout = new DelayRelay(endpoint.Port, 6000);
+        var valid = NodeImporter.Parse($"http://user:secret@127.0.0.1:{healthy.Port}#Test").Nodes.Single();
+        var denied = NodeImporter.Parse($"http://bad:bad@127.0.0.1:{healthy.Port}#Denied").Nodes.Single();
+        var stalled = NodeImporter.Parse($"http://user:secret@127.0.0.1:{timeout.Port}#Timeout").Nodes.Single();
+        var results = new ConcurrentDictionary<string,ClaudeConnectivity.Result>();
+        var target = $"https://127.0.0.1:{endpoint.Port}/v1/models";
+        using var trust = X509Certificate2.CreateFromPem(endpoint.Pem);
+        var nodes = new[] { valid, denied, stalled };
+        await NodeLatencyProbe.RunClaudeAsync(nodes, nodes, (id, result) => results[id] = result, CancellationToken.None, target, trust);
+        assert(results[valid.Id] is { Reachable: true, Code: 401 } && results[denied.Id].State == "failed" &&
+            results[stalled.Id].State == "timeout" && endpoint.Requests == 1,
+            $"Claude probe routes individually, classifies 401 and timeouts, and prevents bypass ({string.Join(", ", nodes.Select(node => results[node.Id].State))}; requests {endpoint.Requests})");
+        await NodeLatencyProbe.RunClaudeAsync([valid], nodes, (id, result) => results[id] = result, CancellationToken.None, target);
+        assert(results[valid.Id].State == "tls" && endpoint.Requests == 1, "Claude probe retains default HTTPS certificate verification");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancellation = new CancellationTokenSource();
+        var pending = NodeLatencyProbe.RunClaudeAsync([stalled], nodes, (_, result) =>
+        {
+            if (result.State == "running") started.TrySetResult();
+        }, cancellation.Token, target, trust);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cancellation.Cancel();
+        var cancelled = false;
+        try { await pending; }
+        catch (OperationCanceledException) { cancelled = true; }
+        assert(cancelled && Directory.GetDirectories(Path.Combine(AppPaths.Root, "latency")).Length == 0,
+            "Cancelling a Claude probe removes its isolated core workspace");
     }
     private static async Task BenchmarkLatencyAsync(Action<bool,string> assert)
     {
@@ -80,9 +114,11 @@ public static partial class IntegrationSmoke
         private readonly X509Certificate2 certificate;private int requests;
         public int Port {get;} public int Requests=>requests;public string Pem=>certificate.ExportCertificatePem();
         private readonly bool encrypted;
-        public LatencyFixture(bool encrypted=false)
+        private readonly int responseStatus;
+        public LatencyFixture(bool encrypted=false, int responseStatus=204)
         {
             this.encrypted=encrypted;
+            this.responseStatus=responseStatus;
             using var key=RSA.Create(2048);var request=new CertificateRequest("CN=localhost",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
             var names=new SubjectAlternativeNameBuilder();names.AddIpAddress(IPAddress.Loopback);request.CertificateExtensions.Add(names.Build());
             certificate=request.CreateSelfSigned(DateTimeOffset.Now.AddMinutes(-1),DateTimeOffset.Now.AddHours(1));
@@ -93,7 +129,9 @@ public static partial class IntegrationSmoke
         {
             using(client)try { Stream tls=client.GetStream(); if(encrypted) {var ssl=new SslStream(tls);tls=ssl;await ssl.AuthenticateAsServerAsync(certificate);}
                 var header=await ReadHeader(tls,stop.Token);
-                if(header.StartsWith("HEAD /latency "))Interlocked.Increment(ref requests);await Task.Delay(30,stop.Token);await tls.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"),stop.Token);
+                if(header.StartsWith("HEAD /latency ") || header.StartsWith("GET /v1/models ")) Interlocked.Increment(ref requests);
+                await Task.Delay(30,stop.Token);
+                await tls.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {responseStatus} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),stop.Token);
             } catch(Exception ex) when(ex is IOException or OperationCanceledException or System.Security.Authentication.AuthenticationException) { }
         }
         public async ValueTask DisposeAsync() { stop.Cancel();listener.Stop();await loop;certificate.Dispose();stop.Dispose(); }

@@ -36,6 +36,8 @@ struct RootView:View {
         .sheet(isPresented:$model.showingNode) { nodeEditor }
         .sheet(isPresented:$model.showingSubscription) { subscriptionEditor }
         .sheet(isPresented:$model.showingChain) { ChainEditor(model:model) }
+        .sheet(isPresented:$model.showingClaudeProbe) { ClaudeProbeView(model:model) }
+        .sheet(isPresented:$model.showingStorage) { StorageView(model:model) }
         .sheet(item:$model.launchConfirmation,onDismiss:{model.resolveLaunch(false)}) { state in LaunchConfirmationView(data:state,decide:model.resolveLaunch) }
         .alert("操作未完成",isPresented:Binding(get:{!model.error.isEmpty},set:{if !$0 { model.error="" }})) {
             Button("确定") { model.error="" }
@@ -136,6 +138,7 @@ struct RootView:View {
                 browserEnvironmentCard
                 sessionCard
             }
+            DiagnosisPanel(model:model)
             HStack(spacing:12) { metric("本地代理",model.connected ? "127.0.0.1:\(model.settings.ProxyPort)" : "未连接",model.connected ? .success : .pending); metric("连接模式",model.connected ? (model.session.tun ? "TUN 已启用" : "进程代理") : "待连接",model.connected ? .info : .pending); metric("API 连通性",model.report.map { $0.apiReachable ? "HTTPS 可达" : "未通过" } ?? "待检测",model.report.map { $0.apiReachable ? .success : .error } ?? .pending) }
             Card {
                 HStack { Text("启动前检查").font(.system(size:19,weight:.semibold)); Spacer(); Link("官方网络要求",destination:URL(string:Web.requirementsURL)!); Button("浏览器核对") { model.browser() }.disabled(!model.connected) }
@@ -163,6 +166,16 @@ struct RootView:View {
             Picker("进程与核对浏览器语言",selection:$model.settings.ProcessLanguage) { ForEach(["en-US","zh-CN","ja-JP","en-GB"],id:\.self) { Text($0).tag($0) } }; Picker("核对浏览器",selection:$model.settings.CheckBrowser) { Text("自动（优先 Chrome）").tag("auto"); Text("Chrome").tag("chrome"); Text("Edge").tag("edge") }; Text("独立核对窗口应用所选语言；官方 Claude 桌面应用使用其自身语言设置。").font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
         }.disabled(model.busy || model.connected || model.nodeTesting)
         Card { Text("临时系统环境").font(.system(size:19,weight:.semibold)); Toggle("本次临时关闭活动物理网络的 IPv6",isOn:$model.settings.DisableIPv6); Toggle("出口验证后临时匹配 macOS 系统时区",isOn:$model.settings.MatchTimeZone); Text("需要 TUN 管理员会话。修改前记录原状态，断开或启动器退出时恢复；不支持自动恢复的手动 IPv6 配置会在修改前停止。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Toggle("自定义严格预检",isOn:$model.settings.StrictChecks); Text("自定义兼容预设，不是官方防封要求：三个 IPv4 出口一致、参考地区为 US、TUN 启用、IPv6 关闭、系统时区匹配以及网页可达。地区结果仅供参考。").font(.system(size:12)).foregroundStyle(Palette.color("Muted")); Button("保存设置") { model.save() }.buttonStyle(.borderedProminent) }.disabled(model.busy || model.connected || model.nodeTesting)
+        Card {
+            HStack {
+                VStack(alignment:.leading,spacing:4) {
+                    Text("存储管理").font(.system(size:19,weight:.semibold))
+                    Text("查看临时文件、独立浏览器数据和可选内核占用。").foregroundStyle(Palette.color("Muted"))
+                }
+                Spacer()
+                Button("查看存储") { model.showingStorage=true }.disabled(model.browserEnvironmentBusy)
+            }
+        }
         Card { Text("软件更新").font(.system(size:19,weight:.semibold)); Toggle("启动时自动检查更新",isOn:$model.settings.AutoCheckUpdates).onChange(of:model.settings.AutoCheckUpdates) { model.saveQuietly() }; HStack { Text("当前版本 "+BuildInfo.version+" · macOS "+BuildInfo.arch).foregroundStyle(Palette.color("Muted")); Spacer(); Button("检查更新") { Task { await model.checkUpdate(manual:true) } }.disabled(model.updateBusy); Link("GitHub 发布页",destination:URL(string:"https://github.com/slobys/ClaudeLink/releases/latest")!) } }
     } }
     private var browserEnvironmentCard: some View {

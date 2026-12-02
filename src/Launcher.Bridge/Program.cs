@@ -27,6 +27,14 @@ try
         "config" => Config(request),
         "merge" => Merge(request),
         "latency-config" => NodeLatency.Build(request["selected"]!.Deserialize<List<ProxyNode>>()!, request["nodes"]!.Deserialize<List<ProxyNode>>()!, request["port"]!.GetValue<int>(), request["secret"]!.ToString()),
+        "claude-probe-config" => ClaudeConnectivity.Build(request["selected"]!.Deserialize<List<ProxyNode>>()!,
+            request["nodes"]!.Deserialize<List<ProxyNode>>()!, request["port"]!.GetValue<int>(),
+            request["proxyPort"]!.GetValue<int>(), request["secret"]!.ToString()),
+        "claude-probe" => await ProbeClaude(request),
+        "connection-diagnosis" => Diagnose(request),
+        "storage-usage" => StorageUsage.Read(RequiredRoot(request), request["temporary"]!.GetValue<long>()),
+        "clean-browser-staging" => new { Removed = BrowserKernel.CleanStaging(RequiredRoot(request)) },
+        "remove-browser-kernel" => RemoveKernel(request),
         "browser-kernel-status" => new { Kernel = BrowserKernel.GetStatus(RequiredRoot(request)), Environment = FingerprintEnvironment.Load(RequiredRoot(request)), ProfilePath = FingerprintEnvironment.ProfilePath(RequiredRoot(request)) },
         "fingerprint-launch" => FingerprintEnvironment.PrepareLaunch(RequiredRoot(request), request["language"]?.ToString() ?? "en-US", request["proxyPort"]?.GetValue<int>()),
         "fingerprint-forget" => ForgetFingerprint(request),
@@ -35,6 +43,7 @@ try
     Console.Write(JsonSerializer.Serialize(result, JsonDefaults.Pretty));
     return 0;
 }
+
 catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or ArgumentException or IOException or HttpRequestException or OperationCanceledException or UnauthorizedAccessException)
 {
     Console.WriteLine(JsonSerializer.Serialize(new { Error = ex switch
@@ -45,6 +54,33 @@ catch (Exception ex) when (ex is FormatException or JsonException or InvalidOper
         _ => "节点或配置无效，请检查格式。"
     } }));
     return 1;
+}
+
+static object Diagnose(JsonNode request)
+{
+    var facts = request["facts"]!.Deserialize<ConnectionDiagnosis.Facts>()!;
+    return new { Advice = ConnectionDiagnosis.Suggest(facts), Summary = ConnectionDiagnosis.Summary(facts, request["version"]!.ToString()) };
+}
+
+static object RemoveKernel(JsonNode request)
+{
+    var root = RequiredRoot(request);
+    BrowserKernel.Uninstall(root);
+    return BrowserKernel.GetStatus(root);
+}
+
+static async Task<object> ProbeClaude(JsonNode request)
+{
+    var tags = request["tags"]!.Deserialize<string[]>()!.Distinct().ToArray();
+    var port = request["proxyPort"]!.GetValue<int>();
+    var secret = request["secret"]!.ToString();
+    if (tags.Length > ClaudeConnectivity.MaxNodes || port is < 1024 or > 65535 ||
+        secret.Length < 32 || tags.Any(tag => tag.Length != 66 || !tag.StartsWith("n-", StringComparison.Ordinal)))
+        throw new FormatException("专项检测参数无效。");
+    var results = new System.Collections.Concurrent.ConcurrentDictionary<string, ClaudeConnectivity.Result>();
+    await Parallel.ForEachAsync(tags, new ParallelOptions { MaxDegreeOfParallelism = ClaudeConnectivity.Parallelism }, async (tag, token) =>
+        results[tag] = await ClaudeConnectivity.MeasureAsync(port, secret, tag, token));
+    return results;
 }
 
 static string RequiredRoot(JsonNode request) => request["root"]?.ToString() is { } value && Path.IsPathFullyQualified(value)

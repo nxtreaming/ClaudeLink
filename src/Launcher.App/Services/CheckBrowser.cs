@@ -69,7 +69,7 @@ public static class CheckBrowser
         foreach (var target in targets) info.ArgumentList.Add(target);
         return info;
     }
-    public static async Task<BrowserCheckLaunch> OpenAsync(string sessionDirectory, int port, string language, string preference)
+    public static async Task<BrowserCheckLaunch> OpenAsync(string sessionDirectory, int port, string language, string preference, bool login = false)
     {
         var browser = Select(preference);
         var parent = Path.Combine(sessionDirectory, "browser-checks");
@@ -80,10 +80,13 @@ public static class CheckBrowser
         try
         {
             PrepareProfile(profile, language);
-            var info = StartInfo(browser, profile, language, port, ["about:blank"]);
+            var info = StartInfo(browser, profile, language, port, [login ? ClaudeConnectivity.LoginUrl : "about:blank"]);
             info.ArgumentList.Add("--new-window");
-            info.ArgumentList.Add("--remote-debugging-port=0");
-            info.ArgumentList.Add("--remote-debugging-address=127.0.0.1");
+            if (!login)
+            {
+                info.ArgumentList.Add("--remote-debugging-port=0");
+                info.ArgumentList.Add("--remote-debugging-address=127.0.0.1");
+            }
             process = Process.Start(info) ?? throw new IOException("无法打开核对浏览器。");
         }
         catch
@@ -93,7 +96,7 @@ public static class CheckBrowser
         }
         using (process) StartProfileWatcher(process, Path.GetFileName(sessionDirectory), browserId, directory);
         var hidden = false;
-        try { hidden = await BrowserPrivacy.ConfigureAsync(profile); }
+        try { if (!login) hidden = await BrowserPrivacy.ConfigureAsync(profile); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException or WebSocketException or JsonException) { }
         return new(browser.Name, language, profile, hidden);
     }

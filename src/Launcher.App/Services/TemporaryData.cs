@@ -96,20 +96,28 @@ internal static class TemporaryData
             if (TryRemoveTree(parent, directory.Name)) removed++;
         }
 
-        foreach (var parent in new[] { testParent ?? TestParent, Path.Combine(root, "tests"), Path.Combine(root, "ui-tests") })
-            foreach (var run in GuidDirectories(parent)) Remove(parent, run, test: true);
+        foreach (var candidate in Candidates(root, testParent))
+            Remove(candidate.Directory.Parent!.FullName, candidate.Directory, candidate.Test);
+        return removed;
+    }
 
+    internal static long InspectBytes(string root, string? testParent = null) =>
+        Candidates(root, testParent).Sum(candidate => StorageUsage.Bytes(candidate.Directory.FullName));
+
+    private static IEnumerable<(DirectoryInfo Directory, bool Test)> Candidates(string root, string? testParent)
+    {
+        foreach (var parent in new[] { testParent ?? TestParent, Path.Combine(root, "tests"), Path.Combine(root, "ui-tests"), Path.Combine(root, "latency") })
+            foreach (var run in GuidDirectories(parent)) yield return (run, true);
         foreach (var session in GuidDirectories(Path.Combine(root, "sessions")))
         {
             var parent = Path.Combine(session.FullName, "browser-checks");
-            foreach (var directory in GuidDirectories(parent)) Remove(parent, directory, test: false);
+            foreach (var directory in GuidDirectories(parent)) yield return (directory, false);
 
             // Old versions put the dedicated Chromium profile directly under this name.
             var legacy = new DirectoryInfo(Path.Combine(session.FullName, "browser"));
-            if (legacy.Exists && File.Exists(Path.Combine(legacy.FullName, "Local State")))
-                Remove(session.FullName, legacy, test: false);
+            if (legacy.Exists && (legacy.Attributes & FileAttributes.ReparsePoint) == 0 && File.Exists(Path.Combine(legacy.FullName, "Local State")))
+                yield return (legacy, false);
         }
-        return removed;
     }
 
     private static IEnumerable<DirectoryInfo> GuidDirectories(string path)

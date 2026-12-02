@@ -52,6 +52,7 @@ public sealed class LauncherSettings
     public List<ProxyNode> Nodes { get; set; } = [];
     public List<Subscription> Subscriptions { get; set; } = [];
     public string? SelectedNodeId { get; set; }
+    public List<string> ClaudeProbeNodeIds { get; set; } = [];
     public List<string> RecentProjects { get; set; } = [];
     public string ProjectDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     public int ProxyPort { get; set; } = 17890;

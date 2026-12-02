@@ -1,0 +1,297 @@
+import AppKit
+import SwiftUI
+
+struct DiagnosisFacts: Encodable, Hashable {
+    var ApiCode: Int
+    var WebCode: Int
+    var SignInCode: Int
+    var OAuthCode: Int
+    var ApiFailure: String
+    var Connected: Bool
+    var HasReport: Bool
+    var StartFailed: Bool
+    var RecoveryPending: Bool
+    var StrictPending: Bool
+    var HasNodes: Bool
+    var ApiReachable: Bool?
+}
+
+struct DiagnosisReply: Decodable {
+    struct Guidance: Decodable { let Title: String; let Detail: String; let Action: String; let Button: String }
+    let Advice: Guidance
+    let Summary: String
+
+    static func read(_ facts: DiagnosisFacts) async throws -> DiagnosisReply {
+        let value=try JSONSerialization.jsonObject(with:JSONEncoder().encode(facts))
+        let data=try await Bridge.call(["operation":"connection-diagnosis","facts":value,"version":BuildInfo.version])
+        return try JSONDecoder().decode(DiagnosisReply.self,from:data)
+    }
+}
+
+extension AppState {
+    var diagnosisFacts: DiagnosisFacts {
+        let pending = !connected && FileManager.default.fileExists(atPath:AppPaths.root.appendingPathComponent("pending-session.json").path)
+        return DiagnosisFacts(ApiCode:report?.apiCode ?? 0, WebCode:report?.webCode ?? 0, SignInCode:report?.signInCode ?? 0,
+            OAuthCode:report?.oauthCode ?? 0, ApiFailure:report?.apiFailure ?? "", Connected:connected, HasReport:report != nil,
+            StartFailed:connectionStartFailed, RecoveryPending:pending, StrictPending:settings.StrictChecks && report?.strictReady == false,
+            HasNodes:!settings.Nodes.isEmpty, ApiReachable:report?.apiReachable)
+    }
+
+    func applyDiagnosis(_ action: String) {
+        switch action {
+        case "restore": disconnect()
+        case "retry": run(false)
+        case "nodes":
+            page="节点管理"
+            if connected { log("断开当前会话后，可对比常用节点的 Claude 连通性。") }
+        case "browser":
+            guard connected else { return }
+            Task {
+                do {
+                    _ = try await Launcher.browser(settings,login:true)
+                    log("已通过本次代理打开 Claude 登录页。")
+                } catch { fail(error.localizedDescription) }
+            }
+        case "status": NSWorkspace.shared.open(URL(string:"https://status.claude.com/")!)
+        case "help": NSWorkspace.shared.open(URL(string:"https://code.claude.com/docs/en/troubleshooting")!)
+        default: break
+        }
+    }
+}
+
+struct DiagnosisPanel: View {
+    @ObservedObject var model: AppState
+    @State private var diagnosis: DiagnosisReply?
+    @State private var copied=false
+
+    var body: some View {
+        let facts=model.diagnosisFacts
+        Group {
+            if let diagnosis {
+                Card {
+                    VStack(alignment:.leading,spacing:5) {
+                        Text(diagnosis.Advice.Title).font(.system(size:16,weight:.semibold))
+                        Text(diagnosis.Advice.Detail).foregroundStyle(Palette.color("Muted"))
+                    }
+                    HStack {
+                        if !diagnosis.Advice.Action.isEmpty {
+                            Button(diagnosis.Advice.Button) { model.applyDiagnosis(diagnosis.Advice.Action) }
+                                .disabled(model.busy || model.nodeTesting)
+                        }
+                        Button(copied ? "已复制诊断摘要" : "复制诊断摘要") {
+                            NSPasteboard.general.clearContents()
+                            copied=NSPasteboard.general.setString(diagnosis.Summary,forType:.string)
+                        }
+                    }
+                }
+            }
+        }.task(id:facts) {
+            copied=false
+            diagnosis=nil
+            guard facts.HasReport || facts.StartFailed || facts.RecoveryPending else { return }
+            let value=try? await DiagnosisReply.read(facts)
+            if !Task.isCancelled { diagnosis=value }
+        }
+    }
+}
+
+struct ClaudeProbeResult: Decodable {
+    let State: String
+    let Text: String
+    var reachable: Bool { State == "reachable" }
+    var level: Level {
+        switch State {
+        case "reachable": .success
+        case "response","timeout": .warning
+        case "invalid","tls","failed": .error
+        default: .pending
+        }
+    }
+}
+
+struct ClaudeProbeView: View {
+    @ObservedObject var model: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var picked: Set<String>
+    @State private var search=""
+    @State private var onlyPicked=false
+    @State private var results: [String:ClaudeProbeResult]=[:]
+    @State private var task: Task<Void,Never>?
+    @State private var message=""
+    let limit=12
+
+    init(model: AppState) {
+        self.model=model
+        let ids=Set(model.settings.ClaudeProbeNodeIds ?? []).intersection(model.settings.Nodes.map(\.Id))
+        _picked=State(initialValue:ids.isEmpty ? Set([model.settings.SelectedNodeId].compactMap { $0 }) : ids)
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("Claude 专项检测").font(.system(size:22,weight:.semibold))
+            Text("选最多 12 个常用节点，对比 Claude API 的 HTTPS 响应和延迟。").foregroundStyle(Palette.color("Muted"))
+            HStack {
+                InputField("搜索节点名称",text:$search)
+                Toggle("仅显示已选",isOn:$onlyPicked)
+            }
+            ScrollView {
+                LazyVStack(spacing:0) {
+                    ForEach(model.settings.Nodes.filter { (!onlyPicked || picked.contains($0.Id)) &&
+                        (search.isEmpty || $0.Name.localizedCaseInsensitiveContains(search)) }) { node in
+                        HStack(spacing:10) {
+                            Toggle(isOn:Binding(get:{picked.contains(node.Id)},set:{ value in
+                                if value { picked.insert(node.Id) } else { picked.remove(node.Id) }
+                                message=""
+                            })) {
+                                VStack(alignment:.leading,spacing:4) {
+                                    Text(node.Name).fontWeight(.semibold).lineLimit(1).help(node.Name)
+                                    if let result=results[node.Id] {
+                                        Text(result.Text).font(.system(size:12)).foregroundStyle(result.level.color)
+                                    }
+                                }
+                            }.disabled(task != nil || (!picked.contains(node.Id) && picked.count >= limit))
+                            Spacer()
+                            if results[node.Id]?.reachable == true && picked.contains(node.Id) {
+                                Button("使用此节点") { savePicks(); model.selectNode(node); model.page="工作台"; dismiss() }.disabled(task != nil)
+                            }
+                        }.padding(.horizontal,12).padding(.vertical,8)
+                        Divider()
+                    }
+                }
+            }.overlay(RoundedRectangle(cornerRadius:8).strokeBorder(Palette.color("Line")))
+            Text(message.isEmpty ? "已选 \(picked.count) / \(limit) 个节点" : message).foregroundStyle(Palette.color("Muted"))
+            HStack {
+                Spacer()
+                Button("关闭") { savePicks(); dismiss() }.keyboardShortcut(.cancelAction).disabled(task != nil)
+                Button(task == nil ? "开始检测" : "取消检测") { start() }.buttonStyle(.borderedProminent)
+                    .disabled(task == nil && (picked.isEmpty || picked.count > limit))
+            }
+        }.padding(24).frame(width:560,height:490).background(Palette.color("Surface")).interactiveDismissDisabled(task != nil)
+    }
+
+    private func savePicks() {
+        model.settings.ClaudeProbeNodeIds=model.settings.Nodes.map(\.Id).filter { picked.contains($0) }
+        model.saveQuietly()
+    }
+
+    private func start() {
+        if let task { task.cancel(); return }
+        guard !model.connected && !model.busy && !model.nodeTesting else { return }
+        let nodes=model.settings.Nodes.filter { picked.contains($0.Id) }
+        guard !nodes.isEmpty && nodes.count <= limit else { return }
+        let available=model.settings.Nodes
+        savePicks()
+        search=""
+        onlyPicked=true
+        model.nodeTesting=true
+        results=Dictionary(uniqueKeysWithValues:nodes.map { ($0.Id,.init(State:"pending",Text:"等待检测")) })
+        message="已完成 0 / \(nodes.count)"
+        let running=Task {
+            defer { model.nodeTesting=false; model.nodeTestTask=nil; task=nil }
+            var completed=0
+            do {
+                try await model.nodeProbe.runClaude(nodes,available) { id,result in
+                    results[id]=result
+                    if result.State != "running" { completed += 1 }
+                    message="已完成 \(completed) / \(nodes.count)"
+                }
+                message="检测完成 · \(results.values.filter(\.reachable).count) 个节点 API 可达"
+            } catch {
+                let cancelled=Task.isCancelled
+                for node in nodes where ["pending","running"].contains(results[node.Id]?.State ?? "") {
+                    results[node.Id] = .init(State:cancelled ? "cancelled" : "failed",Text:cancelled ? "已取消" : "API 连接失败")
+                }
+                message=cancelled ? "检测已取消 · 已完成 \(completed) / \(nodes.count)" : "专项检测未完成，可重新检测。"
+            }
+        }
+        task=running
+        model.nodeTestTask=running
+    }
+}
+
+struct StorageView: View {
+    private struct Snapshot: Decodable {
+        let Temporary: Int64
+        let BrowserProfiles: Int64
+        let Kernel: Int64
+        let KernelPresent: Bool
+        let KernelDirectory: String?
+    }
+    private struct Cleanup: Decodable { let Removed: Int }
+
+    @ObservedObject var model: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var data: Snapshot?
+    @State private var busy=false
+    @State private var confirmRemoval=false
+    @State private var message=""
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            Text("存储管理").font(.system(size:22,weight:.semibold))
+            Text("查看 Claude Link 管理的文件大小。").foregroundStyle(Palette.color("Muted"))
+            Card {
+                LabeledContent("检测与测试临时文件",value:size(data?.Temporary))
+                Text("可清理超过一小时且未被使用的临时文件。").foregroundStyle(Palette.color("Muted"))
+                Button("清理闲置文件") { run(clean:true) }.disabled(busy || (data?.Temporary ?? 0) == 0)
+                Divider()
+                LabeledContent("独立浏览器数据",value:size(data?.BrowserProfiles))
+                Text("包括登录状态、书签和网站数据。").foregroundStyle(Palette.color("Muted"))
+                Divider()
+                LabeledContent("可选指纹内核",value:data?.KernelPresent == false ? "未安装" : size(data?.Kernel))
+                Text("卸载后，已保存的独立浏览器环境可在重新下载内核后继续使用。").foregroundStyle(Palette.color("Muted"))
+                Button("卸载指纹内核",role:.destructive) { confirmRemoval=true }.disabled(busy || data?.KernelPresent != true)
+            }
+            Text(message.isEmpty ? " " : message).foregroundStyle(Palette.color("Muted"))
+            HStack {
+                Spacer()
+                Button("刷新") { run() }.disabled(busy)
+                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
+            }
+        }
+        .padding(24).frame(width:510).background(Palette.color("Surface"))
+        .confirmationDialog("卸载指纹内核",isPresented:$confirmRemoval,titleVisibility:.visible) {
+            Button("卸载内核",role:.destructive) { run(removeKernel:true) }
+        } message: { Text("下次使用指纹浏览器时需要重新下载内核。已保存的登录、书签和网站数据会保留。") }
+        .interactiveDismissDisabled(busy)
+        .onAppear { run() }
+    }
+
+    private func size(_ bytes: Int64?) -> String {
+        guard let bytes else { return "…" }
+        return ByteCountFormatter.string(fromByteCount:bytes,countStyle:.decimal)
+    }
+
+    private func run(clean: Bool=false, removeKernel: Bool=false) {
+        guard !busy && !model.browserEnvironmentBusy else { return }
+        busy=true
+        model.browserEnvironmentBusy=true
+        message=clean ? "正在检查闲置文件…" : removeKernel ? "正在卸载指纹内核…" : "正在计算占用…"
+        let root=AppPaths.root
+        Task {
+            defer { model.browserEnvironmentBusy=false; busy=false }
+            do {
+                var status=""
+                if clean {
+                    let response=try await Bridge.call(["operation":"clean-browser-staging","root":root.path])
+                    let staging=try JSONDecoder().decode(Cleanup.self,from:response).Removed
+                    let removed=await Task.detached { TemporaryData.sweepBrowsers(root,includeLatency:true) }.value + staging
+                    status=removed > 0 ? "已清理 \(removed) 个临时目录。" : "当前没有可清理的闲置文件。"
+                }
+                if removeKernel, let directory=data?.KernelDirectory {
+                    guard let idle=await Task.detached(operation:{ TemporaryData.isKernelIdle(directory) }).value else {
+                        throw ClientError.message("暂时无法确认浏览器状态，请稍后重试。")
+                    }
+                    guard idle else { throw ClientError.message("请用 ⌘Q 退出独立指纹浏览器后再卸载。") }
+                    _=try await Bridge.call(["operation":"remove-browser-kernel","root":root.path])
+                    model.fingerprintStatus=try? await FingerprintBrowser.status()
+                    status="指纹内核已卸载。"
+                }
+                let bytes=await Task.detached { TemporaryData.inspectBytes(root) }.value
+                let reply=try await Bridge.call(["operation":"storage-usage","root":root.path,"temporary":bytes])
+                data=try JSONDecoder().decode(Snapshot.self,from:reply)
+                message=status
+            } catch { message=error.localizedDescription }
+        }
+    }
+}

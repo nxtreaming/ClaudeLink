@@ -11,6 +11,13 @@ import Darwin
             AppPaths.root=TemporaryData.systemTemp.appendingPathComponent("ClaudeLink-tests-"+UUID().uuidString)
             defer { TemporaryData.remove(AppPaths.root, under: TemporaryData.systemTemp, prefix: "ClaudeLink-tests-") }
             let defaults=Settings()
+            let facts=DiagnosisFacts(ApiCode:401, WebCode:403, SignInCode:200, OAuthCode:200, ApiFailure:"fixture-private-value",
+                Connected:true, HasReport:true, StartFailed:false, RecoveryPending:false, StrictPending:true, HasNodes:true, ApiReachable:true)
+            let diagnosis=try await DiagnosisReply.read(facts)
+            try check(diagnosis.Advice.Action=="browser" && !diagnosis.Summary.contains("fixture-private-value"),"Native diagnosis maps HTTP 403 to the browser and omits raw failure details")
+            let storage=try await Bridge.call(["operation":"storage-usage","root":AppPaths.root.path,"temporary":17])
+            let usage=try JSONSerialization.jsonObject(with:storage) as? [String:Any]
+            try check(usage?["Temporary"] as? Int == 17 && usage?["KernelPresent"] as? Bool == false,"Native storage reads isolated sizes without creating a kernel installation")
             let fixtureBrowserId = UUID().uuidString
             let fixtureBrowser = AppPaths.root.appendingPathComponent("browser-" + fixtureBrowserId)
             let fixtureKeep = AppPaths.root.appendingPathComponent("keep.txt")

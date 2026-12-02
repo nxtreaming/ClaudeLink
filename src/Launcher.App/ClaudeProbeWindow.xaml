@@ -1,0 +1,44 @@
+<Window x:Class="Launcher.App.ClaudeProbeWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Claude 专项检测" Style="{StaticResource {x:Type Window}}" Width="610" Height="540" MinWidth="490" MinHeight="430"
+ ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Background="{StaticResource Surface}">
+ <Window.Resources><BooleanToVisibilityConverter x:Key="ShowWhenTrue"/></Window.Resources>
+ <Grid Margin="24,20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel>
+   <TextBlock Text="Claude 专项检测" FontSize="22" FontWeight="SemiBold"/>
+   <TextBlock Text="选最多 12 个常用节点，对比 Claude API 的 HTTPS 响应和延迟。" Style="{StaticResource MutedText}" Margin="0,5,0,13"/>
+  </StackPanel>
+  <DockPanel Grid.Row="1" Margin="0,0,0,10">
+   <CheckBox x:Name="OnlySelected" Content="仅显示已选" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center" Checked="FilterChanged" Unchecked="FilterChanged"/>
+   <TextBlock Text="节点名称" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   <TextBox x:Name="Search" TextChanged="FilterChanged" AutomationProperties.Name="搜索节点名称" ToolTip="搜索节点名称"/>
+  </DockPanel>
+  <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <ItemsControl x:Name="Rows">
+     <ItemsControl.ItemTemplate><DataTemplate>
+      <Border Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <CheckBox IsChecked="{Binding Picked}" IsEnabled="{Binding CanPick}" VerticalAlignment="Center" ToolTip="{Binding Node.Name}">
+         <StackPanel><TextBlock Text="{Binding Node.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding ResultText}" Foreground="{Binding ResultBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,3,0,0"/>
+         </StackPanel>
+        </CheckBox>
+        <Button Grid.Column="1" Content="使用此节点" Padding="10,4" Margin="10,0,0,0" Tag="{Binding}"
+         Visibility="{Binding CanUse,Converter={StaticResource ShowWhenTrue}}" Click="Use_Click"/>
+       </Grid>
+      </Border>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </ScrollViewer>
+  </Border>
+  <Grid Grid.Row="3" Margin="0,14,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <TextBlock x:Name="Progress" Style="{StaticResource MutedText}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
+   <WrapPanel Grid.Row="1" HorizontalAlignment="Right">
+    <Button x:Name="CloseButton" Content="关闭" IsCancel="True" Margin="0,0,8,0" Click="Close_Click"/>
+    <Button x:Name="StartButton" Content="开始检测" Style="{StaticResource PrimaryButton}" Click="Start_Click"/>
+   </WrapPanel>
+  </Grid>
+ </Grid>
+</Window>

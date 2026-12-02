@@ -24,6 +24,9 @@ enum TemporaryData {
     static func isBrowserProfileIdle(_ profile: URL) -> Bool? {
         runningCommands().map { !$0.contains("--user-data-dir=" + profile.path) && !$0.contains("-profile " + profile.path) }
     }
+    static func isKernelIdle(_ directory: String) -> Bool? {
+        runningCommands().map { !$0.contains(directory + "/") }
+    }
 
     private static func runningCommands() -> String? {
         let process = Process()
@@ -37,15 +40,45 @@ enum TemporaryData {
         return process.terminationStatus == 0 ? String(decoding: bytes, as: UTF8.self) : nil
     }
 
-    static func sweepBrowsers(_ root: URL) {
-        guard let commands = runningCommands(), let candidates = try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: [.contentModificationDateKey, .creationDateKey]) else { return }
+    private static func candidates(_ root:URL, prefix:String) -> [URL] {
+        let keys:Set<URLResourceKey>=[.contentModificationDateKey,.creationDateKey,.isDirectoryKey,.isSymbolicLinkKey]
+        let items=(try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:Array(keys))) ?? []
+        return items.filter { item in
+            guard item.lastPathComponent.hasPrefix(prefix),
+                  UUID(uuidString:String(item.lastPathComponent.dropFirst(prefix.count))) != nil,
+                  let values=try? item.resourceValues(forKeys:keys) else { return false }
+            return values.isDirectory == true && values.isSymbolicLink != true
+        }
+    }
+
+    @discardableResult static func sweepBrowsers(_ root: URL, includeLatency:Bool=false) -> Int {
+        guard let commands = runningCommands() else { return 0 }
         let cutoff = Date().addingTimeInterval(-3600)
-        for candidate in candidates where candidate.lastPathComponent.hasPrefix("browser-") {
-            guard let times = try? candidate.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey]),
-                  let modified = times.contentModificationDate, let created = times.creationDate,
-                  modified < cutoff, created < cutoff, !commands.contains(candidate.path) else { continue }
-            remove(candidate, under: root, prefix: "browser-")
+        var removed=0
+        let roots=includeLatency ? [(root,"browser-"),(systemTemp,"ClaudeLink-Latency-")] : [(root,"browser-")]
+        for (parent,prefix) in roots {
+            for candidate in candidates(parent,prefix:prefix) {
+                guard let times = try? candidate.resourceValues(forKeys:[.contentModificationDateKey,.creationDateKey]),
+                      let modified = times.contentModificationDate, let created = times.creationDate,
+                      modified < cutoff, created < cutoff, !commands.contains(candidate.path) else { continue }
+                if remove(candidate,under:parent,prefix:prefix) { removed += 1 }
+            }
+        }
+        return removed
+    }
+
+    static func inspectBytes(_ root: URL) -> Int64 {
+        let keys:Set<URLResourceKey>=[.isSymbolicLinkKey,.fileSizeKey,.isRegularFileKey]
+        let items=candidates(root,prefix:"browser-")+candidates(systemTemp,prefix:"ClaudeLink-Latency-")
+        return items.reduce(Int64(0)) { total, item in
+            guard let entries=FileManager.default.enumerator(at:item,includingPropertiesForKeys:Array(keys)) else { return total }
+            var bytes=total
+            for case let entry as URL in entries {
+                guard let values=try? entry.resourceValues(forKeys:keys) else { continue }
+                if values.isSymbolicLink == true { entries.skipDescendants(); continue }
+                if values.isRegularFile == true { bytes += Int64(values.fileSize ?? 0) }
+            }
+            return bytes
         }
     }
 

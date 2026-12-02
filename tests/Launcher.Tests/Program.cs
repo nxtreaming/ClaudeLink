@@ -32,6 +32,15 @@ var previous = System.Text.Json.JsonSerializer.Deserialize<LauncherSettings>("{\
 Assert(!previous.TunEnabled && !previous.StrictChecks && !previous.DisableIPv6 && !previous.MatchTimeZone && previous.ProcessLanguage == "zh-CN" && previous.CheckBrowser == "edge", "Existing explicit preferences survive the new default presets");
 Assert(defaults.Nodes.Count == 0 && defaults.Subscriptions.Count == 0 && defaults.ClaudePath == "" && defaults.DesktopPath == "", "Preset contains no personal nodes, subscriptions or executable paths");
 var kernelFixture = Path.Combine(output, "kernel-fixture-" + Guid.NewGuid().ToString("N"));
+var diagnosisFixture = new ConnectionDiagnosis.Facts(ApiCode:401, WebCode:403, SignInCode:200, OAuthCode:200,
+    HasReport:true, Connected:true, ApiFailure:"password=test-secret https://test.invalid/private");
+Assert(ConnectionDiagnosis.Suggest(diagnosisFixture).Action == "browser" &&
+    !ConnectionDiagnosis.Summary(diagnosisFixture,"1.8.0").Contains("test-") &&
+    !ConnectionDiagnosis.Summary(diagnosisFixture,"1.8.0").Contains(".invalid"),
+    "Diagnosis offers browser verification for 401 plus web 403 and excludes raw diagnostics");
+Assert(ConnectionDiagnosis.Suggest(diagnosisFixture with {ApiCode=403}).Action == "help" &&
+    ConnectionDiagnosis.Suggest(diagnosisFixture with {RecoveryPending=true}).Action == "restore",
+    "Diagnosis distinguishes API refusal and prioritizes pending environment recovery");
 Directory.CreateDirectory(kernelFixture);
 try
 {
@@ -44,6 +53,22 @@ try
     var changed = JsonNode.Parse(FingerprintEnvironment.Configuration(next))!;
     Assert(next.Id != fingerprint.Id && next.Preset != fingerprint.Preset && new[] { "webGl:renderer", "fonts", "navigator.hardwareConcurrency" }
         .All(key => !JsonNode.DeepEquals(original[key], changed[key])), "A deleted identity generates different Canvas, WebGL, font and hardware configuration");
+    var profileFile = Path.Combine(FingerprintEnvironment.ProfilePath(kernelFixture)!, "saved-browser-data");
+    Directory.CreateDirectory(Path.GetDirectoryName(profileFile)!);
+    File.WriteAllText(profileFile, "saved");
+    var kernelPath = BrowserKernel.InstalledDirectory(kernelFixture)!;
+    Directory.CreateDirectory(kernelPath);
+    File.WriteAllBytes(Path.Combine(kernelPath, "fixture.bin"), new byte[23]);
+    var staged = Path.Combine(Path.GetDirectoryName(kernelPath)!, "installing");
+    Directory.CreateDirectory(staged);
+    File.WriteAllBytes(Path.Combine(staged,"temporary.zip"),new byte[17]);
+    var usage = StorageUsage.Read(kernelFixture,11);
+    Assert(usage is { Temporary:28, Kernel:23, KernelPresent:true } && usage.BrowserProfiles >= 5,
+        "Storage inventory measures kernel, managed temporary files, and profiles independently");
+    Assert(BrowserKernel.CleanStaging(kernelFixture) == 1 && Directory.Exists(kernelPath), "Cleaning runtime staging preserves the installed kernel");
+    BrowserKernel.Uninstall(kernelFixture);
+    Assert(!Directory.Exists(kernelPath) && File.ReadAllText(profileFile) == "saved" && FingerprintEnvironment.Load(kernelFixture) == next,
+        "Removing the optional kernel leaves the saved identity and browser profile intact");
     var archive = Path.Combine(kernelFixture, "traversal.zip");
     using (var zip = ZipFile.Open(archive, ZipArchiveMode.Create)) zip.CreateEntry("../outside-file");
     var rejectedArchive = false;

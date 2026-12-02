@@ -22,7 +22,43 @@ public static class BrowserKernel
     };
 
     private static string Base(string appRoot) => Path.GetFullPath(Path.Combine(appRoot, "fingerprint-kernel"));
-    private static string InstallPath(string appRoot, Package package) => Path.Combine(Base(appRoot), Version + "-" + package.Platform);
+    internal static string InstallPath(string appRoot, Package package) => Path.Combine(Base(appRoot), Version + "-" + package.Platform);
+
+    public static string? InstalledDirectory(string appRoot) => Current is { } package ? InstallPath(appRoot, package) : null;
+
+    public static void Uninstall(string appRoot)
+    {
+        if (InstalledDirectory(appRoot) is not { } directory || !Directory.Exists(directory)) return;
+        EnsureUnlinked(directory);
+        var root = Base(appRoot);
+        using var lease = InstallLease(root);
+        var removed = Path.Combine(root, "removing");
+        DeleteStage(removed);
+        Directory.Move(directory, removed);
+        DeleteStage(removed);
+    }
+
+    public static int CleanStaging(string appRoot)
+    {
+        var root = Base(appRoot);
+        if (!Directory.Exists(root)) return 0;
+        using var lease = InstallLease(root);
+        return StagingDirectories(appRoot).Count(DeleteStage);
+    }
+
+    internal static IEnumerable<string> StagingDirectories(string appRoot)
+    {
+        var root = Base(appRoot);
+        yield return Path.Combine(root, "installing");
+        yield return Path.Combine(root, "removing");
+    }
+
+    private static FileStream InstallLease(string root)
+    {
+        var lockPath = Path.Combine(root, ".install-lock");
+        EnsureUnlinked(lockPath);
+        return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+    }
 
     public static Status GetStatus(string appRoot) => Current is { } package
         ? new(true, InstalledExecutable(appRoot, package) is not null, package.Bytes, Version)
@@ -59,9 +95,7 @@ public static class BrowserKernel
         var root = Base(appRoot);
         EnsureUnlinked(root);
         Directory.CreateDirectory(root);
-        var lockPath = Path.Combine(root, ".install-lock");
-        EnsureUnlinked(lockPath);
-        using var lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        using var lease = InstallLease(root);
         if (InstalledExecutable(appRoot, package) is not null) return;
         var stage = Path.Combine(root, "installing");
         DeleteStage(stage);
@@ -120,11 +154,12 @@ public static class BrowserKernel
         finally { DeleteStage(stage); }
     }
 
-    private static void DeleteStage(string stage)
+    private static bool DeleteStage(string stage)
     {
-        if (!Directory.Exists(stage)) return;
+        if (!Directory.Exists(stage)) return false;
         EnsureUnlinked(stage);
         Directory.Delete(stage, recursive: true);
+        return true;
     }
 
     public static async Task ExtractAsync(string archive, string payload, CancellationToken token)

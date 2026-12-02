@@ -57,14 +57,59 @@ enum NodeLatency {
         if process == nil || process?.isRunning == false { try? FileManager.default.removeItem(at:root); folder=nil; process=nil }
     }
     func run(_ nodes:[ProxyNode],_ available:[ProxyNode],changed:@escaping @MainActor (String,LatencyState,Int?)->Void) async throws {
+        try await withCore(nodes, available, claude:false, invalid:{ changed($0,.invalid,nil) }) { tags, client, base, _, secret in
+            let entries=Dictionary(grouping:tags,by:{$0.value}).map { (tag:$0.key,ids:$0.value.map(\.key)) }
+            var next=0
+            try await withThrowingTaskGroup(of:([String],LatencyState,Int?).self) { group in
+                func enqueue(_ item:(tag:String,ids:[String])) {
+                    group.addTask {
+                        for id in item.ids { await changed(id,.running,nil) }
+                        let value=try await NodeLatency.measure(client,base,secret,item.tag)
+                        return (item.ids,value.0,value.1)
+                    }
+                }
+                while next<min(NodeLatency.parallelism,entries.count) { enqueue(entries[next]); next+=1 }
+                while let result=try await group.next() {
+                    for id in result.0 { changed(id,result.1,result.2) }
+                    try Task.checkCancellation()
+                    if next<entries.count { enqueue(entries[next]); next+=1 }
+                }
+            }
+        }
+    }
+
+    func runClaude(_ nodes:[ProxyNode],_ available:[ProxyNode],changed:@escaping @MainActor (String,ClaudeProbeResult)->Void) async throws {
+        try await withCore(nodes, available, claude:true, invalid:{ changed($0,.init(State:"invalid",Text:"节点或链路失效")) }) { tags, _, _, port, secret in
+            let entries=Array(Set(tags.values)).sorted()
+            for start in stride(from:0,to:entries.count,by:4) {
+                let batch=Array(entries[start..<min(start+4,entries.count)])
+                for (id,tag) in tags where batch.contains(tag) { changed(id,.init(State:"running",Text:"检测中")) }
+                let data=try await Bridge.call(["operation":"claude-probe","tags":batch,"proxyPort":port,"secret":secret])
+                try Task.checkCancellation()
+                let results=try JSONDecoder().decode([String:ClaudeProbeResult].self,from:data)
+                for (id,tag) in tags where batch.contains(tag) {
+                    changed(id,results[tag] ?? .init(State:"failed",Text:"API 连接失败"))
+                }
+            }
+        }
+    }
+
+    private func withCore(_ nodes:[ProxyNode],_ available:[ProxyNode],claude:Bool,invalid:(String)->Void,
+        work:([String:String],URLSession,URL,Int,String) async throws -> Void) async throws {
         let root=FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("ClaudeLink-Latency-"+UUID().uuidString)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700]); folder=root
         do {
             let port=try NodeLatency.freePort(), secret=UUID().uuidString.replacingOccurrences(of:"-",with:"")+UUID().uuidString.replacingOccurrences(of:"-",with:"")
             let encoded=try JSONSerialization.jsonObject(with:JSONEncoder().encode(nodes)), all=try JSONSerialization.jsonObject(with:JSONEncoder().encode(available))
-            let data=try await Bridge.call(["operation":"latency-config","selected":encoded,"nodes":all,"port":port,"secret":secret])
+            var request:[String:Any]=["operation":claude ? "claude-probe-config" : "latency-config","selected":encoded,"nodes":all,"port":port,"secret":secret]
+            var proxyPort=0
+            if claude {
+                repeat { proxyPort=try NodeLatency.freePort() } while proxyPort == port
+                request["proxyPort"]=proxyPort
+            }
+            let data=try await Bridge.call(request)
             guard let plan=try JSONSerialization.jsonObject(with:data) as? [String:Any], let config=plan["Config"], let tags=plan["Tags"] as? [String:String] else { throw ClientError.message("测速配置无效。") }
-            for id in plan["InvalidNodeIds"] as? [String] ?? [] { changed(id,.invalid,nil) }
+            for id in plan["InvalidNodeIds"] as? [String] ?? [] { invalid(id) }
             guard !tags.isEmpty else { await stop(); return }
             try JSONSerialization.data(withJSONObject:config).write(to:root.appendingPathComponent("config.json"),options:.atomic)
             let stamp=try await Commands.run("/bin/ps",["-p",String(getpid()),"-o","lstart="])
@@ -84,15 +129,7 @@ enum NodeLatency {
             }
             guard ready else { throw ClientError.message("测速内核未能启动，请稍后重试。") }
             try? FileManager.default.removeItem(at:root.appendingPathComponent("config.json"))
-            // Equivalent aliases share one route probe. Network workers only enqueue state for the UI.
-            let entries=Dictionary(grouping:tags,by:{$0.value}).map { (tag:$0.key,ids:$0.value.map(\.key)) }; var next=0
-            try await withThrowingTaskGroup(of:([String],LatencyState,Int?).self) { group in
-                func enqueue(_ item:(tag:String,ids:[String])) {
-                    group.addTask { for id in item.ids { await changed(id,.running,nil) }; let value=try await NodeLatency.measure(client,base,secret,item.tag); return (item.ids,value.0,value.1) }
-                }
-                while next<min(NodeLatency.parallelism,entries.count) { enqueue(entries[next]); next+=1 }
-                while let result=try await group.next() { for id in result.0 { changed(id,result.1,result.2) }; try Task.checkCancellation(); if next<entries.count { enqueue(entries[next]); next+=1 } }
-            }
+            try await work(tags,client,base,proxyPort,secret)
             await stop()
         } catch { await stop(); throw error }
     }

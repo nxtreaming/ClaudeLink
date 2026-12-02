@@ -10,13 +10,53 @@ namespace Launcher.App.Services;
 
 public static class NodeLatencyProbe
 {
-    public static async Task RunAsync(IReadOnlyList<ProxyNode> nodes, IReadOnlyList<ProxyNode> available,
+    public static Task RunAsync(IReadOnlyList<ProxyNode> nodes, IReadOnlyList<ProxyNode> available,
         Action<string,NodeLatencyResult> changed, CancellationToken token, string target = NodeLatency.Target, int timeoutMs = NodeLatency.TimeoutMs, Action<int,int>? started = null, int parallelism = NodeLatency.Parallelism)
+        => RunWithCoreAsync(nodes, available, false, (id, fingerprint) => changed(id, new(fingerprint, LatencyState.Invalid)),
+            async (plan, client, _, _, ct) =>
+            {
+                await Parallel.ForEachAsync(plan.Tags.GroupBy(x => x.Value),
+                    new ParallelOptions { MaxDegreeOfParallelism = parallelism, CancellationToken = ct }, async (group, cancellation) =>
+                    {
+                        foreach (var item in group) changed(item.Key, new(plan.Fingerprints[item.Key], LatencyState.Running));
+                        var result = await MeasureAsync(client, group.Key, target, timeoutMs, cancellation);
+                        foreach (var item in group) changed(item.Key, new(plan.Fingerprints[item.Key], result.State, result.Milliseconds));
+                    });
+            }, token, timeoutMs, started);
+
+    public static Task RunClaudeAsync(IReadOnlyList<ProxyNode> nodes, IReadOnlyList<ProxyNode> available,
+        Action<string,ClaudeConnectivity.Result> changed, CancellationToken token, string target = ClaudeConnectivity.ApiUrl,
+        System.Security.Cryptography.X509Certificates.X509Certificate2? trustedFixture = null)
+        => RunWithCoreAsync(nodes, available, true, (id, _) => changed(id, new("invalid")), async (plan, _, port, secret, ct) =>
+        {
+            await Parallel.ForEachAsync(plan.Tags.GroupBy(x => x.Value),
+                new ParallelOptions { MaxDegreeOfParallelism = ClaudeConnectivity.Parallelism, CancellationToken = ct }, async (group, cancellation) =>
+                {
+                    foreach (var item in group) changed(item.Key, new("running"));
+                    var result = await ClaudeConnectivity.MeasureAsync(port, secret, group.Key, cancellation, target, trustedFixture: trustedFixture);
+                    foreach (var item in group) changed(item.Key, result);
+                });
+        }, token);
+
+    private static async Task RunWithCoreAsync(IReadOnlyList<ProxyNode> nodes, IReadOnlyList<ProxyNode> available, bool claude,
+        Action<string,string> invalid, Func<LatencyPlan,HttpClient,int,string,CancellationToken,Task> measure, CancellationToken token,
+        int timeoutMs = NodeLatency.TimeoutMs, Action<int,int>? started = null)
     {
-        using var listener = new TcpListener(IPAddress.Loopback,0); listener.Start(); var port=((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var proxyListener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var proxyPort = 0;
+        if (claude)
+        {
+            proxyListener.Start();
+            proxyPort = ((IPEndPoint)proxyListener.LocalEndpoint).Port;
+            proxyListener.Stop();
+        }
+        listener.Stop();
         var secret=Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        var plan=NodeLatency.Build(nodes,available,port,secret);
-        foreach(var id in plan.InvalidNodeIds) changed(id,new(plan.Fingerprints[id],LatencyState.Invalid));
+        var plan=claude ? ClaudeConnectivity.Build(nodes,available,port,proxyPort,secret) : NodeLatency.Build(nodes,available,port,secret);
+        foreach(var id in plan.InvalidNodeIds) invalid(id, plan.Fingerprints[id]);
         if(plan.Tags.Count==0)return;
         var folder=Path.Combine(AppPaths.Root,"latency",Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
         Process? core=null; CoreJob? job=null;
@@ -38,12 +78,7 @@ public static class NodeLatencyProbe
             }
             if(!ready)throw new IOException("测速内核未能启动，请稍后重试。");
             File.Delete(path); started?.Invoke(port,core.Id);
-            await Parallel.ForEachAsync(plan.Tags.GroupBy(x=>x.Value),new ParallelOptions { MaxDegreeOfParallelism=parallelism,CancellationToken=token },async (group,ct)=>
-            {
-                foreach(var item in group) changed(item.Key,new(plan.Fingerprints[item.Key],LatencyState.Running));
-                var result=await MeasureAsync(client,group.Key,target,timeoutMs,ct);
-                foreach(var item in group) changed(item.Key,new(plan.Fingerprints[item.Key],result.State,result.Milliseconds));
-            });
+            await measure(plan, client, proxyPort, secret, token);
         }
         finally
         {

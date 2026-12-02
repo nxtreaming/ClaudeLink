@@ -257,6 +257,34 @@ public static class UiSmoke
         assertions.Add("Fingerprint mode offers an explicit download and never installs from the toggle");
         window.Navigate("Nodes"); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         Capture(window, Path.Combine(directory, "nodes-small.png"));
+        window.Navigate("Dashboard");
+        window.Width = 1280;
+        window.Height = 850;
+        window.PreviewDiagnosis();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        if (((Button)window.FindName("DiagnosisAction")).Content.ToString() != "用浏览器核对登录页")
+            throw new InvalidOperationException("Login-check guidance did not surface the browser action.");
+        Capture(window, Path.Combine(directory, "diagnosis.png"));
+        assertions.Add("Login 403 renders a separate API-reachable diagnosis and browser action");
+
+        var examples = DemoSettings();
+        var claudeProbe = new ClaudeProbeWindow(examples.Nodes, examples.Nodes.Take(3).Select(node => node.Id), examples.SelectedNodeId) { Owner = window };
+        claudeProbe.Show();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Capture(claudeProbe, Path.Combine(directory, "claude-probe.png"));
+        if (claudeProbe.PickedIds.Count != 3 || !((Button)claudeProbe.FindName("StartButton")).IsEnabled)
+            throw new InvalidOperationException("Saved Claude probe picks did not reach the normal dialog.");
+        assertions.Add("Claude probe dialog restores saved selection and enables the bounded batch action");
+        claudeProbe.Close();
+
+        var storage = new StorageWindow(AppPaths.Root, Path.Combine(AppPaths.Root, "fixture-temp")) { Owner = window };
+        storage.Show();
+        for (var i=0; i<40 && !((Button)storage.FindName("RefreshButton")).IsEnabled; i++) await Task.Delay(50);
+        if (((TextBlock)storage.FindName("KernelSize")).Text != "未安装" || ((Button)storage.FindName("KernelButton")).IsEnabled)
+            throw new InvalidOperationException("Absent runtime must not enable uninstall.");
+        Capture(storage, Path.Combine(directory, "storage.png"));
+        storage.Close();
+        assertions.Add("Storage view reports separately managed data and disables removal of an absent runtime");
         AppPaths.WriteJson(Path.Combine(directory, "ui-results.json"), new { Passed = assertions.Count, Checks = assertions });
         window.CloseForSmoke();
     }

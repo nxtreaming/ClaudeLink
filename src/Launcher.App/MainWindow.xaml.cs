@@ -52,7 +52,7 @@ public partial class MainWindow : Window
         tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
         session.UnexpectedExit += message => Dispatcher.Invoke(() =>
         {
-            report = null; desktopOpened = false; Log(message, LogKind.Error); StatusText.Text = message; UpdateState();
+            report = null; connectionStartFailed = true; desktopOpened = false; Log(message, LogKind.Error); StatusText.Text = message; UpdateState();
         });
         Closed += (_, _) => { updateCancellation?.Cancel(); tray.Dispose(); };
         Loaded += async (_, _) =>
@@ -107,7 +107,7 @@ public partial class MainWindow : Window
     }
     private void NodeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!refreshing && NodeCombo.SelectedItem is ProxyNode node) { settings.SelectedNodeId = node.Id; report = null; RefreshNodeCards(); RefreshChainPreview(); }
+        if (!refreshing && NodeCombo.SelectedItem is ProxyNode node) { settings.SelectedNodeId = node.Id; report = null; connectionStartFailed = false; RefreshNodeCards(); RefreshChainPreview(); UpdateDiagnosis(); }
     }
     private void SaveUISettings()
     {
@@ -177,6 +177,8 @@ public partial class MainWindow : Window
             : ClaudeRunning ? "Claude CLI 终端运行中；正常退出后自动断开并恢复。关闭本窗口会进入托盘。"
                 : ClaudeTerminal.FindClaude(settings.ClaudePath) is not null ? "已找到 Claude Code CLI，将在独立终端中打开。" : "尚未找到 Claude Code CLI，请在环境设置指定命令行路径。";
         RecoveryBanner.Visibility = SessionController.PendingRecovery().Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateDiagnosis();
+        ClaudeProbeButton.IsEnabled = !busy && !nodeTesting && !session.Connected && !ClaudeRunning && settings.Nodes.Count > 0;
         if (!session.Connected && report is null)
         {
             ExitMetric.Text = "待检测"; ApiMetric.Text = "待检测";
@@ -237,7 +239,13 @@ public partial class MainWindow : Window
         if (ClaudeRunning) throw new IOException("请先正常退出当前 Claude 终端。");
         var node = settings.Nodes.FirstOrDefault(x => x.Id == settings.SelectedNodeId) ?? throw new IOException("请先添加并选择一个节点。");
         ProgressText.Text = settings.TunEnabled || settings.DisableIPv6 || settings.MatchTimeZone ? "正在启动内核；请在系统提示中允许管理员授权…" : "正在启动内置代理…";
-        await session.StartAsync(settings, node);
+        connectionStartFailed = false;
+        try { await session.StartAsync(settings, node); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            connectionStartFailed = ex is not Win32Exception { NativeErrorCode: 1223 };
+            throw;
+        }
         activeTun = settings.TunEnabled; activeIPv6 = settings.DisableIPv6; activeTimeZone = settings.MatchTimeZone;
         report = null; Log(activeTun ? "内置 TUN 与本地代理已启动。" : "内置进程代理已启动。", LogKind.Success);
         CheckUpdatesAfterConnection();
