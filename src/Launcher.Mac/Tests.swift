@@ -160,6 +160,71 @@ import Darwin
             updates.forgeAPI=true; rejected=false
             do { _=try await Updater.check(current:"1.0.0",fetch:updates.fetch) } catch { rejected=true }
             try check(rejected,"Fallback API metadata cannot redirect trust to a different host")
+            let updateDirectory = AppPaths.root.appendingPathComponent("updates")
+            var invalidPackage = manifest
+            let invalidBytes = Data("not a ZIP archive".utf8)
+            invalidPackage.Size = invalidBytes.count
+            invalidPackage.Sha256 = sha256(invalidBytes)
+            let invalidOffer = UpdateOffer(manifest: invalidPackage, url: Updater.asset(invalidPackage.Version, invalidPackage.AssetName), notes: "")
+            rejected = false
+            do {
+                _ = try await Updater.download(invalidOffer, fetch: { _, _ in WebResponse(code: 200, data: invalidBytes, headers: [:]) })
+            } catch { rejected = true }
+            let afterExtractionFailure = try FileManager.default.contentsOfDirectory(atPath: updateDirectory.path)
+            try check(rejected && afterExtractionFailure.isEmpty, "Extraction failure removes the temporary update directory")
+            let abandoned = updateDirectory.appendingPathComponent("download-" + UUID().uuidString)
+            let legacy = updateDirectory.appendingPathComponent(UUID().uuidString)
+            let oldArchive = legacy.appendingPathComponent("update.zip")
+            let retainedApp = legacy.appendingPathComponent("Claude Link.app/Contents/Info.plist")
+            let link = updateDirectory.appendingPathComponent("download-" + UUID().uuidString)
+            try AppPaths.write(invalidBytes, to: abandoned.appendingPathComponent("update.zip"))
+            try AppPaths.write(invalidBytes, to: oldArchive)
+            try AppPaths.write(Data("keep app".utf8), to: retainedApp)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: legacy)
+            Updater.cleanInterruptedDownloads(AppPaths.root)
+            let appBytes = try Data(contentsOf: retainedApp)
+            try check(!FileManager.default.fileExists(atPath: abandoned.path) && !FileManager.default.fileExists(atPath: oldArchive.path)
+                      && appBytes == Data("keep app".utf8) && FileManager.default.fileExists(atPath: link.path),
+                      "Startup removes interrupted downloads and legacy ZIPs while preserving prepared apps and symbolic links")
+
+            let sampleApp = AppPaths.root.appendingPathComponent("fixture/Claude Link.app")
+            let sampleExecutable = sampleApp.appendingPathComponent("Contents/MacOS/fixture")
+            try FileManager.default.createDirectory(at: sampleExecutable.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: sampleExecutable)
+            let info = ["CFBundleIdentifier": "com.slobys.ClaudeLink", "CFBundleExecutable": "fixture",
+                        "CFBundleShortVersionString": invalidPackage.Version, "CFBundlePackageType": "APPL"]
+            try AppPaths.write(try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0),
+                               to: sampleApp.appendingPathComponent("Contents/Info.plist"))
+            let signedFixture = try await Commands.run("/usr/bin/codesign", ["--force", "--sign", "-", sampleApp.path])
+            let sampleZip = AppPaths.root.appendingPathComponent("fixture.zip")
+            let archivedFixture = try await Commands.run("/usr/bin/ditto", ["-ck", "--keepParent", sampleApp.path, sampleZip.path])
+            try check(signedFixture.code == 0 && archivedFixture.code == 0, "Synthetic update fixture is signed and packed without running it")
+            let sampleBytes = try Data(contentsOf: sampleZip)
+            var sampleManifest = invalidPackage
+            sampleManifest.Size = sampleBytes.count
+            sampleManifest.Sha256 = sha256(sampleBytes)
+            let sampleOffer = UpdateOffer(manifest: sampleManifest, url: invalidOffer.url, notes: "")
+            let prepared = try await Updater.download(sampleOffer, fetch: { _, _ in WebResponse(code: 200, data: sampleBytes, headers: [:]) })
+            let preparedFiles = try FileManager.default.contentsOfDirectory(atPath: prepared.deletingLastPathComponent().path)
+            try check(preparedFiles == ["Claude Link.app"], "Successful update preparation keeps only the verified app and clears its ZIP")
+
+            let exitModel = AppState(preview: true)
+            let pending = try FileManager.default.contentsOfDirectory(atPath: updateDirectory.path)
+            var cancelledDownload = false
+            let pendingDownload = Task {
+                do {
+                    _ = try await Updater.download(sampleOffer, fetch: { _, _ in
+                        try await Task.sleep(for: .seconds(30))
+                        return WebResponse(code: 200, data: sampleBytes, headers: [:])
+                    })
+                } catch is CancellationError { cancelledDownload = true }
+                catch {}
+            }
+            exitModel.updateTask = pendingDownload
+            await Task.yield()
+            await exitModel.stopUpdateDownload()
+            let afterCancellation = try FileManager.default.contentsOfDirectory(atPath: updateDirectory.path)
+            try check(cancelledDownload && Set(pending) == Set(afterCancellation), "Exit waits for cancellation without leaving another update behind")
             try check(shellQuote("a'b").contains("'\\''"),"Launch arguments preserve single quotes")
             try check(appleLiteral("a\"b\n").contains("\\\""),"Administrator dialog safely quotes paths")
             var supplemental=NetworkReport();supplemental.generalIP="198.51.100.24";supplemental.apiCode=401;supplemental.webCode=403;supplemental.signInCode=200;supplemental.oauthCode=200;Web.rows(&supplemental)

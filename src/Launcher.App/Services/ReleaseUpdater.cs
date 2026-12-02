@@ -166,10 +166,61 @@ public static class ReleaseUpdater
                 if (total != offer.Manifest.Size || !CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), Convert.FromHexString(offer.Manifest.Sha256)))
                     throw new CryptographicException("安装包完整性校验失败，不会执行。");
             }
+            budget.Token.ThrowIfCancellationRequested();
             File.Move(partial, destination, true);
             return destination;
         }
-        finally { if (File.Exists(partial)) File.Delete(partial); }
+        finally { TryDeletePartial(partial); }
+    }
+
+    // Called before the sole launcher instance starts checking for updates.
+    internal static void CleanInterruptedDownloads(string root)
+    {
+        if (!IsUpdateDirectory(root)) return;
+        foreach (var directory in UpdateEntries(Path.Combine(root, "updates"), "*", directories: true))
+        {
+            var version = Path.GetFileName(directory);
+            if (!TryVersion(version, out var parsed) || parsed.ToString() != version) continue;
+            var prefix = $"ClaudeLink-Setup-{version}.exe.";
+            const string suffix = ".partial";
+            foreach (var file in UpdateEntries(directory, "*" + suffix, directories: false))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Length == prefix.Length + 32 + suffix.Length
+                    && name.StartsWith(prefix, StringComparison.Ordinal) && name.EndsWith(suffix, StringComparison.Ordinal)
+                    && Guid.TryParseExact(name.AsSpan(prefix.Length, 32), "N", out _))
+                    TryDeletePartial(file);
+            }
+        }
+    }
+
+    private static string[] UpdateEntries(string directory, string pattern, bool directories)
+    {
+        try
+        {
+            if (!IsUpdateDirectory(directory)) return [];
+            return directories ? Directory.GetDirectories(directory, pattern) : Directory.GetFiles(directory, pattern);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static bool IsUpdateDirectory(string directory)
+    {
+        try
+        {
+            return (File.GetAttributes(directory) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static void TryDeletePartial(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0)
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public static async Task<bool> IsInstallerValidAsync(string path, UpdateManifest manifest, CancellationToken cancellation = default)

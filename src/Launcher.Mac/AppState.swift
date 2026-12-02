@@ -25,6 +25,8 @@ import SwiftUI
     @Published var connectionStartFailed=false
     @Published var diagnosisReply:DiagnosisReply?
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false
+    private var updateCleanup: Task<Void, Never>?
+    var exiting = false
     var selectedNode:ProxyNode? { settings.Nodes.first { $0.Id == settings.SelectedNodeId } ?? settings.Nodes.first }
     init(preview:Bool = false) {
         if preview { fillPreview(); return }
@@ -32,6 +34,7 @@ import SwiftUI
         do { if try !SingleInstance.acquire() { exit(0) } }
         catch { let alert=NSAlert(); alert.messageText="无法启动 Claude Link"; alert.informativeText="请检查配置目录权限后重试。"; alert.runModal(); exit(1) }
         let dataRoot = AppPaths.root
+        updateCleanup = Task.detached(priority: .utility) { Updater.cleanInterruptedDownloads(dataRoot) }
         Task.detached(priority: .background) { TemporaryData.sweepBrowsers(dataRoot) }
         refreshBrowserEnvironment()
         Task { fingerprintStatus=try? await FingerprintBrowser.status() }
@@ -178,7 +181,28 @@ import SwiftUI
         settings.Nodes.removeAll { $0.GroupId==item.Id }; settings.Subscriptions.removeAll { $0.Id==item.Id }; saveQuietly(); log("订阅及所属节点已删除。")
     }
     func checkUpdate(manual:Bool) async { guard !updateBusy else { return }; updateBusy=true; defer { updateBusy=false }; do { offer=try await Updater.check(); if manual { log(offer == nil ? "当前已是最新版本。" : "发现新版本，可下载更新。",.success) } } catch { if manual { fail(error.localizedDescription) } else { log("自动更新检查暂未完成，可稍后在设置中重试。",.warning) } } }
-    func downloadUpdate() { guard let offer else { return }; updateBusy=true; updateTask=Task { defer { updateBusy=false; updateTask=nil }; do { downloaded=try await Updater.download(offer); log("更新包已通过发布签名与 SHA-256 校验。",.success) } catch is CancellationError { log("更新下载已取消。",.warning) } catch { if Task.isCancelled { log("更新下载已取消。",.warning) } else { fail(error.localizedDescription) } } } }
+    func downloadUpdate() {
+        guard !updateBusy, !exiting, let offer else { return }
+        updateBusy = true
+        updateTask = Task {
+            defer { updateBusy = false; updateTask = nil }
+            await updateCleanup?.value
+            do {
+                try Task.checkCancellation()
+                downloaded = try await Updater.download(offer)
+                log("更新包已通过发布签名与 SHA-256 校验。", .success)
+            } catch {
+                if Task.isCancelled { log("更新下载已取消。", .warning) }
+                else { fail(error.localizedDescription) }
+            }
+        }
+    }
+
+    func stopUpdateDownload() async {
+        let download = updateTask
+        download?.cancel()
+        await download?.value
+    }
     func installUpdate() { guard !nodeTesting, let downloaded else { return }; Task { do { try await Updater.install(downloaded,session:session) } catch { fail(error.localizedDescription); NSWorkspace.shared.activateFileViewerSelecting([downloaded]) } } }
     func fillPreview() {
         previewMode=true

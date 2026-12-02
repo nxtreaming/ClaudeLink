@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import Darwin
 import Foundation
 
 struct ReleaseManifest: Codable { var Schema: Int; var Repository: String; var Version: String; var AssetName: String; var Size: Int; var Sha256: String }
@@ -53,13 +54,55 @@ enum Updater {
         guard manifest.Version.compare(current,options:.numeric) == .orderedDescending else { return nil }
         return UpdateOffer(manifest:manifest,url:try asset(manifest.AssetName),notes:release["body"] as? String ?? "")
     }
-    static func download(_ offer: UpdateOffer) async throws -> URL {
-        let bytes=try await Web.fetch(offer.url,limit:offer.manifest.Size,timeout:300)
+    private static let downloadPrefix = "download-"
+
+    private static func owns(_ url: URL, kind: mode_t) -> Bool {
+        var entry = stat()
+        return lstat(url.path, &entry) == 0 && entry.st_uid == getuid() && (entry.st_mode & S_IFMT) == kind
+    }
+
+    // Startup holds the application instance lock. A child from a force-quit can still be extracting.
+    static func cleanInterruptedDownloads(_ root: URL) {
+        let updates = root.appendingPathComponent("updates")
+        guard owns(root, kind: S_IFDIR), owns(updates, kind: S_IFDIR),
+              let entries = try? FileManager.default.contentsOfDirectory(at: updates, includingPropertiesForKeys: nil),
+              !entries.isEmpty, let commands = TemporaryData.runningCommands() else { return }
+        for folder in entries where owns(folder, kind: S_IFDIR) && !commands.contains(folder.path) {
+            let name = folder.lastPathComponent
+            if name.hasPrefix(downloadPrefix) {
+                TemporaryData.remove(folder, under: updates, prefix: downloadPrefix)
+            } else if UUID(uuidString: name) != nil {
+                // Earlier versions kept the downloaded archive alongside the prepared app.
+                let archive = folder.appendingPathComponent("update.zip")
+                if owns(archive, kind: S_IFREG) { try? FileManager.default.removeItem(at: archive) }
+            }
+        }
+    }
+
+    static func download(_ offer: UpdateOffer, fetch: Fetch = { try await Web.fetch($0, limit: $1, timeout: 300) }) async throws -> URL {
+        let bytes = try await fetch(offer.url, offer.manifest.Size)
+        try Task.checkCancellation()
         guard bytes.code == 200, bytes.data.count == offer.manifest.Size, sha256(bytes.data) == offer.manifest.Sha256 else { throw ClientError.message("更新包大小或 SHA-256 校验失败。") }
-        let folder=AppPaths.root.appendingPathComponent("updates/"+UUID().uuidString); let archive=folder.appendingPathComponent("update.zip"); try AppPaths.write(bytes.data,to:archive)
-        let extraction=try await Commands.run("/usr/bin/ditto",["-xk",archive.path,folder.path],timeout:60); let app=folder.appendingPathComponent("Claude Link.app")
+        let updates = AppPaths.root.appendingPathComponent("updates")
+        try FileManager.default.createDirectory(at: updates, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        guard owns(AppPaths.root, kind: S_IFDIR), owns(updates, kind: S_IFDIR) else { throw ClientError.message("无法安全写入更新目录。") }
+        let id = UUID().uuidString
+        let staging = updates.appendingPathComponent(downloadPrefix + id)
+        let archive = staging.appendingPathComponent("update.zip")
+        defer { TemporaryData.remove(staging, under: updates, prefix: downloadPrefix) }
+        try AppPaths.write(bytes.data, to: archive)
+        try Task.checkCancellation()
+        let extraction = try await Commands.run("/usr/bin/ditto", ["-xk", archive.path, staging.path], timeout: 60)
+        try Task.checkCancellation()
+        let app = staging.appendingPathComponent("Claude Link.app")
         guard extraction.code == 0, let bundle=Bundle(url:app), bundle.bundleIdentifier == "com.slobys.ClaudeLink", bundle.infoDictionary?["CFBundleShortVersionString"] as? String == offer.manifest.Version else { throw ClientError.message("更新包内容验证失败。") }
-        let codesign=try await Commands.run("/usr/bin/codesign",["--verify","--deep","--strict",app.path]); guard codesign.code == 0 else { throw ClientError.message("更新应用的代码签名不完整。") }; return app
+        let codesign = try await Commands.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+        try Task.checkCancellation()
+        guard codesign.code == 0 else { throw ClientError.message("更新应用的代码签名不完整。") }
+        try FileManager.default.removeItem(at: archive)
+        let prepared = updates.appendingPathComponent(id)
+        try FileManager.default.moveItem(at: staging, to: prepared)
+        return prepared.appendingPathComponent(app.lastPathComponent)
     }
     @MainActor static func install(_ app: URL,session: Session) async throws {
         try await session.stop()

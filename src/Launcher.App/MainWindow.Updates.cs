@@ -10,6 +10,8 @@ public partial class MainWindow
     private bool checkingUpdates, downloadingUpdate, installingUpdate;
     private bool retryUpdatesAfterConnection;
     private CancellationTokenSource? updateCancellation;
+    private TaskCompletionSource? updateDownloadCompletion;
+    private bool closingForUpdate;
 
     public void FillSmokeUpdate()
     {
@@ -68,6 +70,17 @@ public partial class MainWindow
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await CheckUpdatesAsync(false);
     private void CancelUpdate_Click(object sender, RoutedEventArgs e) => updateCancellation?.Cancel();
+
+    private async Task CancelDownloadAndCloseAsync(Task completion)
+    {
+        if (closingForUpdate) return;
+        closingForUpdate = true;
+        updateCancellation?.Cancel();
+        await completion;
+        closingForUpdate = false;
+        Close();
+    }
+
     private void OpenRepository_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(ReleaseSettings.ProjectPage.AbsoluteUri) { UseShellExecute = true });
 
     private async void UpdateAction_Click(object sender, RoutedEventArgs e)
@@ -97,6 +110,8 @@ public partial class MainWindow
         using var cancellation = new CancellationTokenSource();
         updateCancellation = cancellation;
         using var client = ReleaseUpdater.CreateClient(session.Connected ? session.Port : null);
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        updateDownloadCompletion = completion;
         try
         {
             var offer = availableUpdate;
@@ -116,6 +131,8 @@ public partial class MainWindow
             if (ReferenceEquals(updateCancellation, cancellation)) updateCancellation = null;
             downloadingUpdate = false; UpdateActionButton.IsEnabled = true; ManualUpdateButton.IsEnabled = true;
             UpdateCancelButton.Visibility = UpdateProgress.Visibility = Visibility.Collapsed;
+            updateDownloadCompletion = null;
+            completion.SetResult();
         }
     }
 

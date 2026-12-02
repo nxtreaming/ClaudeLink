@@ -7,8 +7,22 @@ import SwiftUI
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         if readyToExit { return .terminateNow }
         guard let model=Self.model else { return .terminateNow }
+        guard !model.exiting else { return .terminateCancel }
+        model.exiting = true
         model.resolveLaunch(false)
-        Task { do { await model.stopNodeTest(); try await model.session.stop(); readyToExit=true; sender.terminate(nil) } catch { model.fail("临时环境恢复未完成，请先恢复后退出。") } }; return .terminateCancel
+        Task {
+            await model.stopUpdateDownload()
+            do {
+                await model.stopNodeTest()
+                try await model.session.stop()
+                readyToExit = true
+                sender.terminate(nil)
+            } catch {
+                model.exiting = false
+                model.fail("临时环境恢复未完成，请先恢复后退出。")
+            }
+        }
+        return .terminateCancel
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification:Notification) {

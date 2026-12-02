@@ -28,7 +28,7 @@ enum TemporaryData {
         runningCommands().map { !$0.contains(directory + "/") }
     }
 
-    private static func runningCommands() -> String? {
+    static func runningCommands() -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/ps")
         process.arguments = ["-axww", "-o", "command="]

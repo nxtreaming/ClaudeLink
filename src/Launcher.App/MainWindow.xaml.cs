@@ -500,15 +500,21 @@ public partial class MainWindow : Window
     }
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (allowClose || smoke) return;
-        if (nodeTesting) { e.Cancel = true; awaitNodeTestClose(); return; }
-        if (busy || session.Connected || ClaudeRunning)
+        if (smoke) return;
+        if (!allowClose && nodeTesting) { e.Cancel = true; awaitNodeTestClose(); return; }
+        if (!allowClose && (busy || session.Connected || ClaudeRunning))
         {
             e.Cancel = true; tray.Visible = true; Hide();
             tray.ShowBalloonTip(3500, "Claude Link 仍在维护当前会话", DesktopMode ? "桌面客户端使用完后，请从托盘退出并恢复环境。" : "从托盘重新打开；Claude CLI 退出后自动恢复。", Forms.ToolTipIcon.Info);
             return;
         }
-        try { SaveUISettings(); } catch { }
+        if (updateDownloadCompletion is { } download)
+        {
+            e.Cancel = true;
+            _ = CancelDownloadAndCloseAsync(download.Task);
+            return;
+        }
+        if (!allowClose) { try { SaveUISettings(); } catch { } }
     }
     private void NetworkRequirements_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(NetworkServices.RequirementsUrl) { UseShellExecute = true });
     public void CloseForSmoke() { allowClose = true; Close(); }

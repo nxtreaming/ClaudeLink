@@ -112,21 +112,47 @@ public static class FeatureSmoke
         rejected = false;
         try { await ReleaseUpdater.DownloadAsync(client, offer, corruptDirectory); } catch (CryptographicException) { rejected = true; }
         assert(rejected && Directory.GetFiles(corruptDirectory).Length == 0, "Corrupt download is never installed and its partial file is removed");
-        fixture.DelayInstaller = true;
         var cancelled = false; var cancelledDirectory = Path.Combine(directory, "cancelled-download");
-        using (var cancellation = new CancellationTokenSource(60))
+        fixture.Files[offer.DownloadUri.AbsoluteUri] = payload;
+        using (var cancellation = new CancellationTokenSource())
         {
-            try { await ReleaseUpdater.DownloadAsync(client, offer, cancelledDirectory, cancellation: cancellation.Token); } catch (OperationCanceledException) { cancelled = true; }
+            try { await ReleaseUpdater.DownloadAsync(client, offer, cancelledDirectory, new DownloadProgress(_ => cancellation.Cancel()), cancellation.Token); }
+            catch (OperationCanceledException) { cancelled = true; }
         }
-        assert(cancelled && Directory.GetFiles(cancelledDirectory).Length == 0, "User can cancel update download without leaving an executable or partial file");
+        assert(cancelled && Directory.GetFiles(cancelledDirectory).Length == 0, "Cancellation after writing installer bytes removes the partial");
+        var retried = await ReleaseUpdater.DownloadAsync(client, offer, cancelledDirectory);
+        assert(await ReleaseUpdater.IsInstallerValidAsync(retried, manifest), "Retry after cancellation can prepare a verified installer");
+
+        var versionDirectory = Path.Combine(directory, "updates", manifest.Version);
+        Directory.CreateDirectory(versionDirectory);
+        var ready = Path.Combine(versionDirectory, manifest.AssetName);
+        File.Copy(destination, ready);
+        var abandoned = ready + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var locked = ready + "." + Guid.NewGuid().ToString("N") + ".partial";
+        var unrelated = Path.Combine(versionDirectory, "other.partial");
+        File.WriteAllBytes(abandoned, payload);
+        File.WriteAllText(unrelated, "keep");
+        using (File.Create(locked))
+        {
+            ReleaseUpdater.CleanInterruptedDownloads(directory);
+            assert(!File.Exists(abandoned) && File.Exists(locked), "Startup removes interrupted partials and skips files still held open");
+        }
+        ReleaseUpdater.CleanInterruptedDownloads(directory);
+        assert(!File.Exists(locked) && File.ReadAllText(unrelated) == "keep" && await ReleaseUpdater.IsInstallerValidAsync(ready, manifest),
+            "Startup retries skipped partials while preserving unrelated files and verified installers");
         var installInfo = ReleaseUpdater.InstallerStartInfo(destination);
         assert(!installInfo.UseShellExecute && installInfo.ArgumentList[0] == "/update" && installInfo.ArgumentList[1] == Environment.ProcessId.ToString()
             && installInfo.ArgumentList.Last() == "/restart", "Self-update installer waits for the owning launcher and requests restart without shell interpolation");
         AppPaths.WriteJson(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath))!, "desktop-update-results.json"), new
         {
             DesktopDetected = installed != null, PackagedDesktop = installed?.Packaged,
-            TerminalWrapperUsed = false, SignedUpdateVerified = true, CorruptAndCancelledDownloadsRejected = true
+            TerminalWrapperUsed = false, SignedUpdateVerified = true, CorruptAndCancelledDownloadsRejected = true, InterruptedDownloadsCleaned = true
         });
+    }
+
+    private sealed class DownloadProgress(Action<double> received) : IProgress<double>
+    {
+        public void Report(double value) => received(value);
     }
 
     private sealed class UpdateFixture : HttpMessageHandler
@@ -135,7 +161,6 @@ public static class FeatureSmoke
         public Dictionary<string, HttpStatusCode> Statuses { get; } = new();
         public List<string> Urls { get; } = new();
         public bool DelayManifest { get; set; }
-        public bool DelayInstaller { get; set; }
         public int Requests { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -143,7 +168,6 @@ public static class FeatureSmoke
             var url = request.RequestUri!.AbsoluteUri;
             Urls.Add(url);
             if (DelayManifest && url == ReleaseSettings.LatestAssetUri("update.json").AbsoluteUri) await Task.Delay(Timeout.Infinite, cancellationToken);
-            if (DelayInstaller && request.RequestUri!.AbsolutePath.EndsWith(".exe", StringComparison.Ordinal)) await Task.Delay(Timeout.Infinite, cancellationToken);
             if (Statuses.TryGetValue(url, out var status)) return new HttpResponseMessage(status);
             return Files.TryGetValue(request.RequestUri!.AbsoluteUri, out var bytes)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }

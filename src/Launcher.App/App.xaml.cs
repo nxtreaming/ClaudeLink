@@ -70,6 +70,7 @@ public partial class App : Application
                 if (!ownsMutex) { AppDialog.Notify(null, "启动器已经运行，请从任务栏或系统托盘打开。"); Shutdown(); return; }
             }
             Directory.CreateDirectory(AppPaths.Root);
+            if (!smoke) ReleaseUpdater.CleanInterruptedDownloads(AppPaths.Root);
             SessionController.CleanupStaleSessions();
             if (!smoke) _ = Task.Run(async () =>
             {
