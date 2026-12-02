@@ -76,6 +76,7 @@ struct DiagnosisPanel: View {
                     HStack {
                         if !diagnosis.Advice.Action.isEmpty {
                             Button(diagnosis.Advice.Button) { model.applyDiagnosis(diagnosis.Advice.Action) }
+                                .buttonStyle(.borderedProminent)
                                 .disabled(model.busy || model.nodeTesting)
                         }
                         Button(copied ? "已复制诊断摘要" : "复制诊断摘要") {
@@ -175,7 +176,7 @@ struct ClaudeProbeView: View {
     }
 
     private func start() {
-        if let task { task.cancel(); return }
+        if let task { message="正在取消检测…"; task.cancel(); return }
         guard !model.connected && !model.busy && !model.nodeTesting else { return }
         let nodes=model.settings.Nodes.filter { picked.contains($0.Id) }
         guard !nodes.isEmpty && nodes.count <= limit else { return }

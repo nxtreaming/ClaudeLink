@@ -46,7 +46,7 @@ public static class ClaudeConnectivity
         rules.Add(new JsonObject { ["inbound"] = "claude-probe", ["action"] = "reject" });
         plan.Config["inbounds"] = new JsonArray(new JsonObject
         {
-            ["type"] = "http", ["tag"] = "claude-probe", ["listen"] = "127.0.0.1",
+            ["type"] = "socks", ["tag"] = "claude-probe", ["listen"] = "127.0.0.1",
             ["listen_port"] = proxyPort, ["users"] = users
         });
         plan.Config["route"]!["rules"] = rules;
@@ -60,13 +60,17 @@ public static class ClaudeConnectivity
         budget.CancelAfter(timeoutMilliseconds);
         var handler = new SocketsHttpHandler
         {
-            Proxy = new WebProxy($"http://127.0.0.1:{port}") { Credentials = new NetworkCredential(user, secret) },
+            Proxy = new WebProxy($"socks5://127.0.0.1:{port}") { Credentials = new NetworkCredential(user, secret) },
             AllowAutoRedirect = false,
             UseCookies = false
         };
         if (trustedFixture is not null)
         {
-            var chain = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust };
+            var chain = new X509ChainPolicy
+            {
+                TrustMode = X509ChainTrustMode.CustomRootTrust,
+                RevocationMode = X509RevocationMode.NoCheck
+            };
             chain.CustomTrustStore.Add(trustedFixture);
             handler.SslOptions.CertificateChainPolicy = chain;
         }
@@ -83,6 +87,8 @@ public static class ClaudeConnectivity
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new("timeout"); }
         catch (HttpRequestException ex)
         {
+            if (trustedFixture is not null && ex.HttpRequestError == HttpRequestError.SecureConnectionError)
+                throw new IOException(ex.GetBaseException().Message, ex);
             return new(ex.HttpRequestError == HttpRequestError.SecureConnectionError ? "tls" : "failed");
         }
     }

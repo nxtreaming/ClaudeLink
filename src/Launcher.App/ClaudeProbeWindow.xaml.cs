@@ -56,7 +56,13 @@ public partial class ClaudeProbeWindow : Window
 
     private async void Start_Click(object sender, RoutedEventArgs e)
     {
-        if (cancellation is not null) { cancellation.Cancel(); return; }
+        if (cancellation is not null)
+        {
+            StartButton.IsEnabled = false;
+            Progress.Text = "正在取消检测…";
+            cancellation.Cancel();
+            return;
+        }
         var selected = rows.Where(row => row.Picked).ToDictionary(row => row.Node.Id);
         if (selected.Count is 0 or > ClaudeConnectivity.MaxNodes) return;
         using var token = new CancellationTokenSource();
@@ -75,7 +81,7 @@ public partial class ClaudeProbeWindow : Window
                 {
                     selected[id].Result = result;
                     if (result.State != "running") finished++;
-                    Progress.Text = $"已完成 {finished} / {selected.Count}";
+                    if (!token.IsCancellationRequested) Progress.Text = $"已完成 {finished} / {selected.Count}";
                 });
             }, token.Token);
             message = $"检测完成 · {selected.Values.Count(row => row.Result?.Reachable == true)} 个节点 API 可达";
@@ -119,6 +125,7 @@ public partial class ClaudeProbeWindow : Window
             (isPicked || window.rows.Count(row => row.Picked) < ClaudeConnectivity.MaxNodes);
         public bool CanUse => window.cancellation is null && isPicked && result?.Reachable == true;
         public string ResultText => result?.Text ?? "";
+        public bool HasResult => result is not null;
         public Brush ResultBrush => (Brush)window.FindResource(result?.State switch
         {
             "reachable" => "Success", "timeout" or "response" => "Warning",

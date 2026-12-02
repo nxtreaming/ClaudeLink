@@ -260,6 +260,8 @@ public static class UiSmoke
         window.Navigate("Dashboard");
         window.Width = 1280;
         window.Height = 850;
+        ((Border)window.FindName("UpdateBanner")).Visibility = Visibility.Collapsed;
+        ((ScrollViewer)window.FindName("DashboardPage")).ScrollToTop();
         window.PreviewDiagnosis();
         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         if (((Button)window.FindName("DiagnosisAction")).Content.ToString() != "用浏览器核对登录页")

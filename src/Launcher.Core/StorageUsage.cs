@@ -14,8 +14,8 @@ public static class StorageUsage
 
     public static long Bytes(string path)
     {
-        BrowserKernel.EnsureUnlinked(path);
         if (!Directory.Exists(path)) return 0;
+        BrowserKernel.EnsureUnlinked(path);
         var pending = new Stack<DirectoryInfo>();
         pending.Push(new DirectoryInfo(path));
         long bytes = 0;

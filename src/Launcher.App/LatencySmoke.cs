@@ -66,7 +66,8 @@ public static partial class IntegrationSmoke
         var target = $"https://127.0.0.1:{endpoint.Port}/v1/models";
         using var trust = X509Certificate2.CreateFromPem(endpoint.Pem);
         var nodes = new[] { valid, denied, stalled };
-        await NodeLatencyProbe.RunClaudeAsync(nodes, nodes, (id, result) => results[id] = result, CancellationToken.None, target, trust);
+        try { await NodeLatencyProbe.RunClaudeAsync(nodes, nodes, (id, result) => results[id] = result, CancellationToken.None, target, trust); }
+        catch (IOException ex) { throw new IOException($"{ex.Message} (fixture: {endpoint.LastFailure}; relay requests: {healthy.Requests})", ex); }
         assert(results[valid.Id] is { Reachable: true, Code: 401 } && results[denied.Id].State == "failed" &&
             results[stalled.Id].State == "timeout" && endpoint.Requests == 1,
             $"Claude probe routes individually, classifies 401 and timeouts, and prevents bypass ({string.Join(", ", nodes.Select(node => results[node.Id].State))}; requests {endpoint.Requests})");
@@ -112,16 +113,30 @@ public static partial class IntegrationSmoke
     {
         private readonly TcpListener listener=new(IPAddress.Loopback,0);private readonly CancellationTokenSource stop=new();private readonly Task loop;
         private readonly X509Certificate2 certificate;private int requests;
-        public int Port {get;} public int Requests=>requests;public string Pem=>certificate.ExportCertificatePem();
+        public int Port {get;} public int Requests=>requests;public string Pem { get; }
+        public string? LastFailure { get; private set; }
         private readonly bool encrypted;
         private readonly int responseStatus;
         public LatencyFixture(bool encrypted=false, int responseStatus=204)
         {
             this.encrypted=encrypted;
             this.responseStatus=responseStatus;
-            using var key=RSA.Create(2048);var request=new CertificateRequest("CN=localhost",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
-            var names=new SubjectAlternativeNameBuilder();names.AddIpAddress(IPAddress.Loopback);request.CertificateExtensions.Add(names.Build());
-            certificate=request.CreateSelfSigned(DateTimeOffset.Now.AddMinutes(-1),DateTimeOffset.Now.AddHours(1));
+            var from=DateTimeOffset.UtcNow.AddMinutes(-5);
+            var to=from.AddHours(2);
+            using var authorityKey=RSA.Create(2048);
+            var authority=new CertificateRequest("CN=Claude Link Probe Test CA",authorityKey,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+            authority.CertificateExtensions.Add(new X509BasicConstraintsExtension(true,false,0,true));
+            authority.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign,true));
+            using var issuer=authority.CreateSelfSigned(from,to);
+            Pem=issuer.ExportCertificatePem();
+            using var key=RSA.Create(2048);
+            var request=new CertificateRequest("CN=localhost",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+            var names=new SubjectAlternativeNameBuilder();
+            names.AddIpAddress(IPAddress.Loopback);
+            request.CertificateExtensions.Add(names.Build());
+            using var leaf=request.Create(issuer,from.AddMinutes(1),to.AddMinutes(-1),RandomNumberGenerator.GetBytes(16));
+            using var certificateWithKey=leaf.CopyWithPrivateKey(key);
+            certificate=X509CertificateLoader.LoadPkcs12(certificateWithKey.Export(X509ContentType.Pfx),null);
             listener.Start();Port=((IPEndPoint)listener.LocalEndpoint).Port;loop=Listen();
         }
         private async Task Listen() { try { while(!stop.IsCancellationRequested) {var client=await listener.AcceptTcpClientAsync(stop.Token);_=Serve(client);} } catch(OperationCanceledException) { } }
@@ -132,7 +147,8 @@ public static partial class IntegrationSmoke
                 if(header.StartsWith("HEAD /latency ") || header.StartsWith("GET /v1/models ")) Interlocked.Increment(ref requests);
                 await Task.Delay(30,stop.Token);
                 await tls.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {responseStatus} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"),stop.Token);
-            } catch(Exception ex) when(ex is IOException or OperationCanceledException or System.Security.Authentication.AuthenticationException) { }
+            } catch(Exception ex) when(ex is IOException or OperationCanceledException or System.Security.Authentication.AuthenticationException)
+            { LastFailure=ex.GetBaseException().Message; }
         }
         public async ValueTask DisposeAsync() { stop.Cancel();listener.Stop();await loop;certificate.Dispose();stop.Dispose(); }
     }

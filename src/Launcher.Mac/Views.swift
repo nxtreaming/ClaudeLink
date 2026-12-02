@@ -129,6 +129,7 @@ struct RootView:View {
     var subtitle:String { switch model.page { case "工作台":"启动 Claude 会话，或打开已保存的浏览器环境。"; case "节点管理":"管理手动添加及订阅导入的节点。"; case "订阅管理":"更新订阅，失败时保留原有节点。"; case "环境设置":"选择本次会话的代理、客户端和临时环境。"; default:"按时间查看操作结果与恢复状态。" } }
     var dashboard:some View {
         Group {
+            DiagnosisPanel(model:model)
             if workspaceWidth >= 805 {
                 HStack(alignment:.top,spacing:16) {
                     sessionCard.frame(maxWidth:.infinity)
@@ -138,7 +139,6 @@ struct RootView:View {
                 browserEnvironmentCard
                 sessionCard
             }
-            DiagnosisPanel(model:model)
             HStack(spacing:12) { metric("本地代理",model.connected ? "127.0.0.1:\(model.settings.ProxyPort)" : "未连接",model.connected ? .success : .pending); metric("连接模式",model.connected ? (model.session.tun ? "TUN 已启用" : "进程代理") : "待连接",model.connected ? .info : .pending); metric("API 连通性",model.report.map { $0.apiReachable ? "HTTPS 可达" : "未通过" } ?? "待检测",model.report.map { $0.apiReachable ? .success : .error } ?? .pending) }
             Card {
                 HStack { Text("启动前检查").font(.system(size:19,weight:.semibold)); Spacer(); Link("官方网络要求",destination:URL(string:Web.requirementsURL)!); Button("浏览器核对") { model.browser() }.disabled(!model.connected) }

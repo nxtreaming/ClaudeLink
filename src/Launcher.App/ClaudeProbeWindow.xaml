@@ -3,7 +3,8 @@
  Title="Claude 专项检测" Style="{StaticResource {x:Type Window}}" Width="610" Height="540" MinWidth="490" MinHeight="430"
  ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Background="{StaticResource Surface}">
  <Window.Resources><BooleanToVisibilityConverter x:Key="ShowWhenTrue"/></Window.Resources>
- <Grid Margin="24,20">
+ <Border Padding="24,20">
+ <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="Claude 专项检测" FontSize="22" FontWeight="SemiBold"/>
@@ -22,7 +23,8 @@
        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <CheckBox IsChecked="{Binding Picked}" IsEnabled="{Binding CanPick}" VerticalAlignment="Center" ToolTip="{Binding Node.Name}">
          <StackPanel><TextBlock Text="{Binding Node.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Text="{Binding ResultText}" Foreground="{Binding ResultBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,3,0,0"/>
+          <TextBlock Text="{Binding ResultText}" Foreground="{Binding ResultBrush}" TextWrapping="Wrap" FontSize="13" Margin="0,3,0,0"
+           Visibility="{Binding HasResult,Converter={StaticResource ShowWhenTrue}}"/>
          </StackPanel>
         </CheckBox>
         <Button Grid.Column="1" Content="使用此节点" Padding="10,4" Margin="10,0,0,0" Tag="{Binding}"
@@ -41,4 +43,5 @@
    </WrapPanel>
   </Grid>
  </Grid>
+ </Border>
 </Window>
