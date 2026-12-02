@@ -77,6 +77,7 @@ public partial class MainWindow
         closingForUpdate = true;
         updateCancellation?.Cancel();
         await completion;
+        await Task.Yield();
         closingForUpdate = false;
         Close();
     }
@@ -85,7 +86,7 @@ public partial class MainWindow
 
     private async void UpdateAction_Click(object sender, RoutedEventArgs e)
     {
-        if (availableUpdate == null || checkingUpdates || downloadingUpdate || installingUpdate) return;
+        if (availableUpdate == null || checkingUpdates || downloadingUpdate || installingUpdate || closingForUpdate) return;
         if (downloadedUpdate != null)
         {
             if (busy || nodeTesting || ClaudeRunning) { UpdateStatusText.Text = "请先完成当前操作，或正常退出 Claude CLI 终端，再安装更新。"; return; }
