@@ -18,6 +18,9 @@ import SwiftUI
     @Published var fingerprintDownload:Process?
     @Published var showingClaudeProbe=false
     var previewClaudeResults=false
+    var previewClaudeEmpty=false
+    var previewStorageUsed=false
+    var previewStorageConfirmation=false
     @Published var showingStorage=false
     @Published var connectionStartFailed=false
     @Published var diagnosisReply:DiagnosisReply?
@@ -77,7 +80,21 @@ import SwiftUI
         await withCheckedContinuation { continuation in launchDecision=continuation; launchConfirmation=LaunchConfirmation(apiCode:result.apiCode,apiReachable:result.apiReachable,reasons:result.reasons(strict:strict)) }
     }
     func resolveLaunch(_ proceed:Bool) { let decision=launchDecision; launchDecision=nil; launchConfirmation=nil; decision?.resume(returning:proceed) }
-    func disconnect() { resolveLaunch(false); operation?.cancel(); busy=true; Task { defer { busy=false; progress="" }; do { try await session.stop(); connected=false; report=nil; log("会话已结束，临时设置已恢复。",.success) } catch { fail(error.localizedDescription) } } }
+    func disconnect(showNodes:Bool=false) {
+        resolveLaunch(false)
+        operation?.cancel()
+        busy=true
+        Task {
+            defer { busy=false; progress="" }
+            do {
+                try await session.stop()
+                connected=false
+                report=nil
+                if showNodes { page="节点管理" }
+                log("会话已结束，临时设置已恢复。",.success)
+            } catch { fail(error.localizedDescription) }
+        }
+    }
     func browser() { Task { do { guard connected else { throw ClientError.message("请先连接节点。") }; let hidden=try await Launcher.browser(settings); log(hidden ? "已打开专用核对页，页面 IP 已隐藏；所选语言 "+settings.ProcessLanguage+"。" : "核对窗口已打开，请手动确认网页的隐藏 IP 开关。",hidden ? .success : .warning) } catch { fail(error.localizedDescription) } } }
     private func refreshBrowserEnvironment() {
         do { browserEnvironment=try BrowserEnvironment.load(); browserEnvironmentUnavailable=false }

@@ -42,6 +42,11 @@ import SwiftUI
             model.showingClaudeProbe=true; try await Task.sleep(for:.milliseconds(700))
             if let resultSheet=window.sheets.first?.contentView { try saveView(resultSheet,to:url.appendingPathComponent("claude-probe-results.png")) }
             model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
+            model.previewClaudeResults=false
+            model.previewClaudeEmpty=true
+            model.showingClaudeProbe=true; try await Task.sleep(for:.milliseconds(700))
+            if let emptyProbeSheet=window.sheets.first?.contentView { try saveView(emptyProbeSheet,to:url.appendingPathComponent("claude-probe-empty.png")) }
+            model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
             model.page="环境设置"; model.showingStorage=true; try await Task.sleep(for:.milliseconds(800))
             guard let storageSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing storage sheet") }
             for _ in 0..<60 {
@@ -50,6 +55,14 @@ import SwiftUI
             }
             guard !model.browserEnvironmentBusy else { throw ClientError.message("Storage did not finish loading") }
             try saveView(storageSheet,to:url.appendingPathComponent("storage.png"))
+            model.showingStorage=false; try await Task.sleep(for:.milliseconds(400))
+            model.previewStorageUsed=true
+            model.showingStorage=true; try await Task.sleep(for:.milliseconds(700))
+            if let usedStorageSheet=window.sheets.first?.contentView { try saveView(usedStorageSheet,to:url.appendingPathComponent("storage-used.png")) }
+            model.showingStorage=false; try await Task.sleep(for:.milliseconds(400))
+            model.previewStorageConfirmation=true
+            model.showingStorage=true; try await Task.sleep(for:.milliseconds(700))
+            if let confirmationSheet=window.sheets.first?.contentView { try saveView(confirmationSheet,to:url.appendingPathComponent("storage-confirm.png")) }
             model.showingStorage=false; try await Task.sleep(for:.milliseconds(400)); model.page="节点管理"
             model.nodeTesting=true; model.nodeTestProgress="测速 3 / 10 · 界面示例"; try await Task.sleep(for:.milliseconds(500)); try saveView(view,to:url.appendingPathComponent("nodes-latency-running.png")); model.nodeTesting=false; model.nodeTestProgress="界面示例 · 非实测数据"
             model.page="节点管理"; model.nodeSearch="没有匹配的示例";try await Task.sleep(for:.milliseconds(500));try saveView(view,to:url.appendingPathComponent("nodes-empty.png"));model.nodeSearch=""

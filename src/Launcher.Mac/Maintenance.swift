@@ -41,10 +41,14 @@ extension AppState {
     func applyDiagnosis(_ action: String) {
         switch action {
         case "restore": disconnect()
+        case "add":
+            editingNode=nil
+            editor=""
+            editorName=""
+            showingNode=true
         case "retry": run(false)
         case "nodes":
-            page="节点管理"
-            if connected { log("断开当前会话后，可对比常用节点的 Claude 连通性。") }
+            if connected { disconnect(showNodes:true) } else { page="节点管理" }
         case "browser":
             guard connected else { return }
             Task {
@@ -76,7 +80,9 @@ struct DiagnosisPanel: View {
                     }
                     HStack {
                         if !diagnosis.Advice.Action.isEmpty {
-                            Button(diagnosis.Advice.Button) { model.applyDiagnosis(diagnosis.Advice.Action) }
+                            Button(model.connected && diagnosis.Advice.Action == "nodes" ? "断开并查看节点" : diagnosis.Advice.Button) {
+                                model.applyDiagnosis(diagnosis.Advice.Action)
+                            }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(model.busy || model.nodeTesting)
                         }
@@ -134,6 +140,7 @@ struct ClaudeProbeView: View {
         self.model=model
         let ids=Set(model.settings.ClaudeProbeNodeIds ?? []).intersection(model.settings.Nodes.map(\.Id))
         _picked=State(initialValue:ids.isEmpty ? Set([model.settings.SelectedNodeId].compactMap { $0 }) : ids)
+        if model.previewMode && model.previewClaudeEmpty { _search=State(initialValue:"无匹配测试") }
         if model.previewMode && model.previewClaudeResults {
             let nodes=model.settings.Nodes.filter { ids.contains($0.Id) }.prefix(3)
             let samples=[ClaudeProbeResult(State:"reachable",Text:"API 可达 · HTTP 401 · 282 ms"),
@@ -262,6 +269,16 @@ struct StorageView: View {
     @State private var confirmRemoval=false
     @State private var message=""
 
+    init(model: AppState) {
+        self.model=model
+        if model.previewMode && model.previewStorageUsed {
+            _data=State(initialValue:Snapshot(Temporary:318_000,BrowserProfiles:320_000_000,
+                Kernel:2_570_000_000,KernelPresent:true,KernelDirectory:nil))
+            _message=State(initialValue:"界面示例")
+            _confirmRemoval=State(initialValue:model.previewStorageConfirmation)
+        }
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             Text("存储管理").font(.system(size:22,weight:.semibold))
@@ -276,7 +293,22 @@ struct StorageView: View {
                 Divider()
                 LabeledContent("可选指纹内核",value:data?.KernelPresent == false ? "未安装" : size(data?.Kernel))
                 Text("卸载后，已保存的独立浏览器环境可在重新下载内核后继续使用。").foregroundStyle(Palette.color("Muted"))
-                Button("卸载指纹内核",role:.destructive) { confirmRemoval=true }.disabled(busy || data?.KernelPresent != true)
+                if confirmRemoval {
+                    VStack(alignment:.leading,spacing:8) {
+                        Text("确认卸载指纹内核？").fontWeight(.semibold)
+                        Text("卸载后需要重新下载内核。已保存的登录、书签和网站数据会保留。")
+                        HStack {
+                            Button("取消") { confirmRemoval=false }
+                            Button("卸载内核",role:.destructive) {
+                                confirmRemoval=false
+                                run(removeKernel:true)
+                            }
+                        }
+                    }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                        .background(Palette.color("WarningBg"),in:RoundedRectangle(cornerRadius:8))
+                } else {
+                    Button("卸载指纹内核",role:.destructive) { confirmRemoval=true }.disabled(busy || data?.KernelPresent != true)
+                }
             }
             Text(message.isEmpty ? " " : message).foregroundStyle(Palette.color("Muted"))
             HStack {
@@ -286,15 +318,13 @@ struct StorageView: View {
             }
         }
         .padding(24).frame(width:510).background(Palette.color("Surface"))
-        .confirmationDialog("卸载指纹内核",isPresented:$confirmRemoval,titleVisibility:.visible) {
-            Button("卸载内核",role:.destructive) { run(removeKernel:true) }
-        } message: { Text("下次使用指纹浏览器时需要重新下载内核。已保存的登录、书签和网站数据会保留。") }
         .interactiveDismissDisabled(busy)
-        .onAppear { run() }
+        .onAppear { if !(model.previewMode && model.previewStorageUsed) { run() } }
     }
 
     private func size(_ bytes: Int64?) -> String {
         guard let bytes else { return "…" }
+        if bytes == 0 { return "0 B" }
         return ByteCountFormatter.string(fromByteCount:bytes,countStyle:.decimal)
     }
 
