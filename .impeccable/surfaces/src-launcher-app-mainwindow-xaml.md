@@ -54,3 +54,8 @@ STORY: Read the browser environment state, open it, or activate the fingerprint 
 FIRST VIEWPORT: Two differently sized work areas at wide widths. On narrow windows the browser moves above the session so its primary action stays visible. Results stay below the actions.
 FORM: Code-led native layout. The signature interaction changes the open action to an explicit download action and keeps progress and cancellation in the browser area. Seed: none (pinned). The user pinned the charcoal/coral mark with “我还是喜欢这个颜色的logo” and the opening interaction with “把独立浏览器环境，添加到首页，方便我日常使用”.
 FINISH: Review native renders for wide, narrow and missing-component states. Verify that merely opening the workbench or selecting the enhanced mode performs no large download.
+## v1.8.0 diagnostics, node checks, and storage
+
+Operate extension of the native desktop console. The workbench presents diagnosis and the recommended action before the session form whenever a completed check or recovery requires attention. The node comparison window keeps search and selection above results and offers an explicit node action on a reachable result. The storage window presents three labeled sizes and separates idle cleanup from confirmed runtime removal.
+
+The existing palette, typography, and native controls apply. Visual evidence uses application-native rendering, with sample HTTP outcomes and temporary size fixtures. Review the populated and empty node views, the diagnosis actions, the storage controls, and the removal confirmation.

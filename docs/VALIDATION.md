@@ -1,4 +1,10 @@
-# v1.7.0 验证记录
+# v1.8.0 验证记录
+
+工作台新增故障诊断和可复制摘要。隔离用例验证 API 返回 HTTP 401 与网页登录页返回 HTTP 403 时会提供核对入口，并确认摘要以预设字段生成。节点专项检测使用回环 HTTPS 测试端点验证有效代理、错误凭据、超时、证书校验、结果选择和取消清理。存储测试验证查看大小、清理残留、取消卸载以及独立浏览器配置保留。
+
+Windows 检查覆盖 81 项核心断言、16 份内核配置、110 项隔离集成、24 项 WPF 交互及 8 项安装验证。两种 Mac 架构通过原生构建、桥接、生命周期与界面检查。真实 Claude 账户和用户节点未用于本轮测试。界面记录为程序原生绘制的测试视图。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46804373490) · [Mac 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46804373488)
+
+## v1.7.0 历史验证记录
 
 Windows 托管环境从固定发布地址下载并校验 Camoufox v159.0-beta.43。使用同一个本地测试页面读取 Canvas 文本渲染、WebGL 显卡字符串、字体度量和 CPU 并发数。第一次打开和退出后重开的四项读数一致，删除环境后再次启动的四项读数均有变化。此工作流的内核测试步骤通过，后续常规集成步骤遇到内核文件读取权限异常。相同源码的常规 Windows CI 和本机测试均通过。 [Windows 可选内核测试](https://github.com/slobys/ClaudeLink/actions/runs/46281147195)
 
