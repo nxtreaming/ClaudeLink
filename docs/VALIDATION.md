@@ -2,7 +2,7 @@
 
 工作台新增故障诊断和可复制摘要。隔离用例验证 API 返回 HTTP 401 与网页登录页返回 HTTP 403 时会提供核对入口，并确认摘要以预设字段生成。节点专项检测使用回环 HTTPS 测试端点验证有效代理、错误凭据、超时、证书校验、结果选择和取消清理。存储测试验证查看大小、清理残留、取消卸载以及独立浏览器配置保留。
 
-Windows 检查覆盖 81 项核心断言、16 份内核配置、110 项隔离集成、24 项 WPF 交互及 8 项安装验证。两种 Mac 架构通过原生构建、桥接、生命周期与界面检查。真实 Claude 账户和用户节点未用于本轮测试。界面记录为程序原生绘制的测试视图。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46804373490) · [Mac 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46804373488)
+Windows 检查覆盖 81 项核心断言、16 份内核配置、110 项隔离集成、24 项 WPF 交互及 8 项安装验证。两种 Mac 架构通过原生构建、桥接、生命周期与界面检查。真实 Claude 账户和用户节点未用于本轮测试。界面记录为程序原生绘制的测试视图。 [Windows CI](https://github.com/slobys/ClaudeLink/actions/runs/46805442515) · [Mac 双架构 CI](https://github.com/slobys/ClaudeLink/actions/runs/46805442446)
 
 ## v1.7.0 历史验证记录
 
