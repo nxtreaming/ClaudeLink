@@ -44,6 +44,11 @@ import SwiftUI
             model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
             model.page="环境设置"; model.showingStorage=true; try await Task.sleep(for:.milliseconds(800))
             guard let storageSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing storage sheet") }
+            for _ in 0..<60 {
+                if !model.browserEnvironmentBusy { break }
+                try await Task.sleep(for:.milliseconds(100))
+            }
+            guard !model.browserEnvironmentBusy else { throw ClientError.message("Storage did not finish loading") }
             try saveView(storageSheet,to:url.appendingPathComponent("storage.png"))
             model.showingStorage=false; try await Task.sleep(for:.milliseconds(400)); model.page="节点管理"
             model.nodeTesting=true; model.nodeTestProgress="测速 3 / 10 · 界面示例"; try await Task.sleep(for:.milliseconds(500)); try saveView(view,to:url.appendingPathComponent("nodes-latency-running.png")); model.nodeTesting=false; model.nodeTestProgress="界面示例 · 非实测数据"
@@ -53,7 +58,12 @@ import SwiftUI
             if let sheet=window.sheets.first?.contentView {try saveView(sheet,to:url.appendingPathComponent("chain-editor.png"))};model.showingChain=false;try await Task.sleep(for:.milliseconds(500))
             if var broken=model.editingChain {broken.ChainNodeIds[1]="missing";model.editingChain=broken};model.showingChain=true;try await Task.sleep(for:.milliseconds(700))
             if let sheet=window.sheets.first?.contentView {try saveView(sheet,to:url.appendingPathComponent("chain-editor-error.png"))};model.showingChain=false;try await Task.sleep(for:.milliseconds(500))
-            model.page="工作台"; try await Task.sleep(for:.milliseconds(750))
+            model.page="工作台"; try await Task.sleep(for:.milliseconds(500))
+            for _ in 0..<60 {
+                if model.diagnosisReply != nil { break }
+                try await Task.sleep(for:.milliseconds(100))
+            }
+            guard model.diagnosisReply?.Advice.Action == "browser" else { throw ClientError.message("Diagnosis did not display the browser action") }
             try saveView(view,to:url.appendingPathComponent("diagnosis.png"))
             model.previewScrollCheck="top"; try await Task.sleep(for:.milliseconds(500)); view.layoutSubtreeIfNeeded()
             if let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) { view.cacheDisplay(in:view.bounds,to:bitmap); try bitmap.representation(using:.png,properties:[:])!.write(to:url.appendingPathComponent("checks.png")) }

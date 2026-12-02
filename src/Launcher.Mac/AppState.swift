@@ -20,6 +20,7 @@ import SwiftUI
     var previewClaudeResults=false
     @Published var showingStorage=false
     @Published var connectionStartFailed=false
+    @Published var diagnosisReply:DiagnosisReply?
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false
     var selectedNode:ProxyNode? { settings.Nodes.first { $0.Id == settings.SelectedNodeId } ?? settings.Nodes.first }
     init(preview:Bool = false) {

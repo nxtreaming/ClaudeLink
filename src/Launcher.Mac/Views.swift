@@ -129,7 +129,9 @@ struct RootView:View {
     var subtitle:String { switch model.page { case "工作台":"启动 Claude 会话，或打开已保存的浏览器环境。"; case "节点管理":"管理手动添加及订阅导入的节点。"; case "订阅管理":"更新订阅，失败时保留原有节点。"; case "环境设置":"选择本次会话的代理、客户端和临时环境。"; default:"按时间查看操作结果与恢复状态。" } }
     var dashboard:some View {
         Group {
-            DiagnosisPanel(model:model)
+            if model.report != nil || model.connectionStartFailed || model.diagnosisFacts.RecoveryPending {
+                DiagnosisPanel(model:model)
+            }
             if workspaceWidth >= 805 {
                 HStack(alignment:.top,spacing:16) {
                     sessionCard.frame(maxWidth:.infinity)

@@ -62,13 +62,13 @@ extension AppState {
 
 struct DiagnosisPanel: View {
     @ObservedObject var model: AppState
-    @State private var diagnosis: DiagnosisReply?
     @State private var copied=false
+    @State private var failed=false
 
     var body: some View {
         let facts=model.diagnosisFacts
-        Group {
-            if let diagnosis {
+        VStack(alignment:.leading,spacing:0) {
+            if let diagnosis=model.diagnosisReply {
                 Card {
                     VStack(alignment:.leading,spacing:5) {
                         Text(diagnosis.Advice.Title).font(.system(size:16,weight:.semibold))
@@ -86,13 +86,21 @@ struct DiagnosisPanel: View {
                         }
                     }
                 }
+            } else {
+                Card {
+                    if failed {
+                        Text("无法读取诊断建议，请重新检测。").foregroundStyle(Palette.color("Warning"))
+                    } else {
+                        ProgressView("正在整理诊断建议…")
+                    }
+                }
             }
         }.task(id:facts) {
             copied=false
-            diagnosis=nil
-            guard facts.HasReport || facts.StartFailed || facts.RecoveryPending else { return }
+            failed=false
+            model.diagnosisReply=nil
             let value=try? await DiagnosisReply.read(facts)
-            if !Task.isCancelled { diagnosis=value }
+            if !Task.isCancelled { model.diagnosisReply=value; failed=value == nil }
         }
     }
 }
