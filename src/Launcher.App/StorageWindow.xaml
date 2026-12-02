@@ -8,8 +8,8 @@
    <TextBlock Text="查看 Claude Link 管理的文件大小。" Style="{StaticResource MutedText}" Margin="0,4,0,15"/>
    <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="14,12">
     <StackPanel>
-     <DockPanel><TextBlock x:Name="TemporarySize" DockPanel.Dock="Right" FontWeight="SemiBold"/><TextBlock Text="检测与测试临时文件"/></DockPanel>
-     <TextBlock Text="可清理超过一小时且未被使用的临时文件。" Style="{StaticResource MutedText}" Margin="0,5,0,10"/>
+     <DockPanel><TextBlock x:Name="TemporarySize" DockPanel.Dock="Right" FontWeight="SemiBold"/><TextBlock Text="临时文件"/></DockPanel>
+     <TextBlock Text="清理超过一小时的闲置检测文件，以及未完成的内核操作留下的文件。" Style="{StaticResource MutedText}" Margin="0,5,0,10"/>
      <Button x:Name="CleanButton" Content="清理闲置文件" HorizontalAlignment="Left" Click="Clean_Click" IsEnabled="False" Padding="10,5"/>
      <Separator Margin="0,12"/>
      <DockPanel><TextBlock x:Name="ProfileSize" DockPanel.Dock="Right" FontWeight="SemiBold"/><TextBlock Text="独立浏览器数据"/></DockPanel>

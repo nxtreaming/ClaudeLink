@@ -276,8 +276,25 @@ public static class UiSmoke
         Capture(claudeProbe, Path.Combine(directory, "claude-probe.png"));
         if (claudeProbe.PickedIds.Count != 3 || !((Button)claudeProbe.FindName("StartButton")).IsEnabled)
             throw new InvalidOperationException("Saved Claude probe picks did not reach the normal dialog.");
+        ((TextBox)claudeProbe.FindName("Search")).Text = "无匹配测试";
+        if (((StackPanel)claudeProbe.FindName("EmptyResults")).Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Node search must explain an empty result.");
+        Capture(claudeProbe, Path.Combine(directory, "claude-probe-empty.png"));
+        ((TextBox)claudeProbe.FindName("Search")).Clear();
+        claudeProbe.PreviewResults();
+        Capture(claudeProbe, Path.Combine(directory, "claude-probe-results.png"));
+        var useNode = new ClaudeProbeWindow(examples.Nodes, examples.Nodes.Take(3).Select(node => node.Id), examples.SelectedNodeId) { Owner = window };
         assertions.Add("Claude probe dialog restores saved selection and enables the bounded batch action");
         claudeProbe.Close();
+        SubmitAppDialog(useNode, () =>
+        {
+            useNode.PreviewResults();
+            useNode.UpdateLayout();
+            var use = Descendants<Button>(useNode).Single(button => button.Content?.ToString() == "使用此节点" && button.IsVisible);
+            use.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        });
+        if (useNode.SelectedNode?.Id != examples.Nodes[0].Id)
+            throw new InvalidOperationException("Choosing a reachable result must return its exact node.");
 
         var storage = new StorageWindow(AppPaths.Root, Path.Combine(AppPaths.Root, "fixture-temp")) { Owner = window };
         storage.Show();
@@ -286,6 +303,28 @@ public static class UiSmoke
             throw new InvalidOperationException("Absent runtime must not enable uninstall.");
         Capture(storage, Path.Combine(directory, "storage.png"));
         storage.Close();
+        var kernel = BrowserKernel.InstalledDirectory(AppPaths.Root)!;
+        Directory.CreateDirectory(kernel);
+        File.WriteAllBytes(Path.Combine(kernel,"fixture.bin"),new byte[2_000_000]);
+        var staging = Path.Combine(Path.GetDirectoryName(kernel)!, "installing");
+        Directory.CreateDirectory(staging);
+        File.WriteAllBytes(Path.Combine(staging,"fixture.zip"),new byte[318_000]);
+        var usedStorage = new StorageWindow(AppPaths.Root, Path.Combine(AppPaths.Root, "fixture-temp")) { Owner = window };
+        usedStorage.Show();
+        for (var i=0; i<40 && !((Button)usedStorage.FindName("RefreshButton")).IsEnabled; i++) await Task.Delay(50);
+        if (!((Button)usedStorage.FindName("KernelButton")).IsEnabled || !((Button)usedStorage.FindName("CleanButton")).IsEnabled)
+            throw new InvalidOperationException("Installed kernel and idle staging expose independent storage actions.");
+        Capture(usedStorage, Path.Combine(directory, "storage-used.png"));
+        await usedStorage.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        usedStorage.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var confirm = System.Windows.Application.Current.Windows.OfType<AppDialog>().Single(dialog => dialog.Title == "卸载指纹内核");
+            Capture(confirm, Path.Combine(directory, "storage-confirm.png"));
+            ((Button)confirm.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        }), DispatcherPriority.ApplicationIdle);
+        ((Button)usedStorage.FindName("KernelButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        if (!Directory.Exists(kernel)) throw new InvalidOperationException("Cancelling kernel removal must preserve the runtime.");
+        usedStorage.Close();
         assertions.Add("Storage view reports separately managed data and disables removal of an absent runtime");
         AppPaths.WriteJson(Path.Combine(directory, "ui-results.json"), new { Passed = assertions.Count, Checks = assertions });
         window.CloseForSmoke();

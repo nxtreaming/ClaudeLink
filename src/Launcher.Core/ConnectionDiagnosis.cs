@@ -4,7 +4,7 @@ public static class ConnectionDiagnosis
 {
     public sealed record Facts(int ApiCode = 0, int WebCode = 0, int SignInCode = 0, int OAuthCode = 0,
         string ApiFailure = "", bool Connected = false, bool HasReport = false, bool StartFailed = false,
-        bool RecoveryPending = false, bool StrictPending = false, bool HasNodes = true, bool? ApiReachable = null);
+        bool RecoveryPending = false, bool StrictPending = false, bool HasNodes = true, bool? ApiReachable = null, bool? ExitVerified = null);
     public sealed record Advice(string Title, string Detail, string Action, string Button);
 
     public static Advice Suggest(Facts facts)
@@ -30,6 +30,8 @@ public static class ConnectionDiagnosis
         if (facts.WebCode is < 200 or >= 400 || facts.SignInCode is < 200 or >= 400 || facts.OAuthCode is < 200 or >= 400)
             return new(facts.WebCode == 403 ? "API 可达 · 登录页返回 HTTP 403" : "API 可达 · 登录流程待核对",
                 "在浏览器中打开 Claude 登录页，核对实际访问结果。", "browser", "用浏览器核对登录页");
+        if (facts.ExitVerified == false)
+            return new("API 可达 · 出口未验证", "重新检测以核对当前代理的网络出口。", "retry", "重新检测");
         if (facts.StrictPending)
             return new("API 可达 · 自定义预检有待核对", "查看下方出口、TUN、IPv6 和时区结果。", "", "");
         return new("API 和登录页已响应", "可打开 Claude，在官方客户端确认账户授权。", "", "");
@@ -37,11 +39,13 @@ public static class ConnectionDiagnosis
 
     public static string Summary(Facts facts, string version)
     {
-        static string Http(int code) => code is >= 100 and <= 599 ? $"HTTP {code}" : "无 HTTP 响应";
+        string Http(int code) => !facts.HasReport ? "未检测" : code is >= 100 and <= 599 ? $"HTTP {code}" : "无 HTTP 响应";
+        var api = Http(facts.ApiCode);
+        if (facts.HasReport && facts.ApiCode == 0) api += $" · {FailureLabel(facts.ApiFailure)}";
         return string.Join(Environment.NewLine,
             $"Claude Link {version} · {(OperatingSystem.IsWindows() ? "Windows" : "macOS")}",
             facts.Connected ? "本地代理：已连接" : facts.StartFailed ? "本地代理：启动失败" : "本地代理：未连接",
-            $"API：{Http(facts.ApiCode)} · {FailureLabel(facts.ApiFailure)}",
+            $"API：{api}",
             $"登录页：{Http(facts.WebCode)}",
             $"登录跳转：{Http(facts.SignInCode)}",
             $"OAuth：{Http(facts.OAuthCode)}",

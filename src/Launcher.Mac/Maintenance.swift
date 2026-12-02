@@ -14,6 +14,7 @@ struct DiagnosisFacts: Encodable, Hashable {
     var StrictPending: Bool
     var HasNodes: Bool
     var ApiReachable: Bool?
+    var ExitVerified: Bool? = nil
 }
 
 struct DiagnosisReply: Decodable {
@@ -34,7 +35,7 @@ extension AppState {
         return DiagnosisFacts(ApiCode:report?.apiCode ?? 0, WebCode:report?.webCode ?? 0, SignInCode:report?.signInCode ?? 0,
             OAuthCode:report?.oauthCode ?? 0, ApiFailure:report?.apiFailure ?? "", Connected:connected, HasReport:report != nil,
             StartFailed:connectionStartFailed, RecoveryPending:pending, StrictPending:settings.StrictChecks && report?.strictReady == false,
-            HasNodes:!settings.Nodes.isEmpty, ApiReachable:report?.apiReachable)
+            HasNodes:!settings.Nodes.isEmpty, ApiReachable:report?.apiReachable, ExitVerified:report?.validIP)
     }
 
     func applyDiagnosis(_ action: String) {
@@ -125,6 +126,20 @@ struct ClaudeProbeView: View {
         self.model=model
         let ids=Set(model.settings.ClaudeProbeNodeIds ?? []).intersection(model.settings.Nodes.map(\.Id))
         _picked=State(initialValue:ids.isEmpty ? Set([model.settings.SelectedNodeId].compactMap { $0 }) : ids)
+        if model.previewMode && model.previewClaudeResults {
+            let nodes=model.settings.Nodes.filter { ids.contains($0.Id) }.prefix(3)
+            let samples=[ClaudeProbeResult(State:"reachable",Text:"API 可达 · HTTP 401 · 282 ms"),
+                         ClaudeProbeResult(State:"timeout",Text:"连接超时"),
+                         ClaudeProbeResult(State:"tls",Text:"TLS 或证书校验失败")]
+            _results=State(initialValue:Dictionary(uniqueKeysWithValues:zip(nodes,samples).map { ($0.0.Id,$0.1) }))
+            _onlyPicked=State(initialValue:true)
+            _message=State(initialValue:"界面示例 · 1 个节点 API 可达")
+        }
+    }
+
+    private var visible: [ProxyNode] {
+        model.settings.Nodes.filter { (!onlyPicked || picked.contains($0.Id)) &&
+            (search.isEmpty || $0.Name.localizedCaseInsensitiveContains(search)) }
     }
 
     var body: some View {
@@ -137,8 +152,7 @@ struct ClaudeProbeView: View {
             }
             ScrollView {
                 LazyVStack(spacing:0) {
-                    ForEach(model.settings.Nodes.filter { (!onlyPicked || picked.contains($0.Id)) &&
-                        (search.isEmpty || $0.Name.localizedCaseInsensitiveContains(search)) }) { node in
+                    ForEach(visible) { node in
                         HStack(spacing:10) {
                             Toggle(isOn:Binding(get:{picked.contains(node.Id)},set:{ value in
                                 if value { picked.insert(node.Id) } else { picked.remove(node.Id) }
@@ -159,8 +173,21 @@ struct ClaudeProbeView: View {
                         Divider()
                     }
                 }
-            }.overlay(RoundedRectangle(cornerRadius:8).strokeBorder(Palette.color("Line")))
+            }
+            .overlay {
+                if visible.isEmpty {
+                    VStack(spacing:8) {
+                        Text("没有符合条件的节点").foregroundStyle(Palette.color("Muted"))
+                        Button("清空筛选") { search=""; onlyPicked=false }
+                    }
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(Palette.color("Line")).allowsHitTesting(false))
             Text(message.isEmpty ? "已选 \(picked.count) / \(limit) 个节点" : message).foregroundStyle(Palette.color("Muted"))
+            if results.values.contains(where: { $0.Text.contains("HTTP 401") }) {
+                Text("HTTP 401 表示 API 已响应，账户授权需在 Claude 客户端确认。")
+                    .font(.system(size:12)).foregroundStyle(Palette.color("Muted"))
+            }
             HStack {
                 Spacer()
                 Button("关闭") { savePicks(); dismiss() }.keyboardShortcut(.cancelAction).disabled(task != nil)
@@ -232,8 +259,8 @@ struct StorageView: View {
             Text("存储管理").font(.system(size:22,weight:.semibold))
             Text("查看 Claude Link 管理的文件大小。").foregroundStyle(Palette.color("Muted"))
             Card {
-                LabeledContent("检测与测试临时文件",value:size(data?.Temporary))
-                Text("可清理超过一小时且未被使用的临时文件。").foregroundStyle(Palette.color("Muted"))
+                LabeledContent("临时文件",value:size(data?.Temporary))
+                Text("清理超过一小时的闲置检测文件，以及未完成的内核操作留下的文件。").foregroundStyle(Palette.color("Muted"))
                 Button("清理闲置文件") { run(clean:true) }.disabled(busy || (data?.Temporary ?? 0) == 0)
                 Divider()
                 LabeledContent("独立浏览器数据",value:size(data?.BrowserProfiles))

@@ -20,7 +20,8 @@ public partial class MainWindow
         ApiFailure: report?.ApiFailure ?? "", Connected: session.Connected, HasReport: report is not null,
         StartFailed: connectionStartFailed, RecoveryPending: RecoveryBanner.Visibility == Visibility.Visible,
         StrictPending: report is not null && settings.StrictChecks && !report.StrictReady,
-        HasNodes: settings.Nodes.Count > 0, ApiReachable: report?.ApiReachable);
+        HasNodes: settings.Nodes.Count > 0, ApiReachable: report?.ApiReachable,
+        ExitVerified: report is null ? null : IPAddress.TryParse(report.GeneralIP, out _));
 
     private void UpdateDiagnosis()
     {
@@ -75,7 +76,7 @@ public partial class MainWindow
     private void ClaudeProbe_Click(object sender, RoutedEventArgs e)
     {
         if (busy || nodeTesting || session.Connected || ClaudeRunning || settings.Nodes.Count == 0) return;
-        var window = new ClaudeProbeWindow(settings.Nodes.ToArray(), settings.ClaudeProbeNodeIds, settings.SelectedNodeId) { Owner = this };
+        var window = new ClaudeProbeWindow(settings.Nodes.ToArray(), settings.ClaudeProbeNodeIds ?? [], settings.SelectedNodeId) { Owner = this };
         window.ShowDialog();
         settings.ClaudeProbeNodeIds = window.PickedIds;
         if (window.SelectedNode is { } node)
@@ -83,8 +84,11 @@ public partial class MainWindow
             settings.SelectedNodeId = node.Id;
             connectionStartFailed = false;
             report = null;
+            CheckList.ItemsSource = null;
+            CheckSummary.Text = "连接后显示检测结果。";
             RefreshLists();
             Navigate("Dashboard");
+            UpdateState();
             StatusText.Text = "已选择节点，可连接并检测。";
         }
         try { store.Save(settings); }

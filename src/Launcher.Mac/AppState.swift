@@ -17,6 +17,7 @@ import SwiftUI
     @Published var fingerprintProgress:FingerprintBrowser.Progress?
     @Published var fingerprintDownload:Process?
     @Published var showingClaudeProbe=false
+    var previewClaudeResults=false
     @Published var showingStorage=false
     @Published var connectionStartFailed=false
     let session=Session(); var operation:Task<Void,Never>?; var monitor:Task<Void,Never>?; var updateTask:Task<Void,Never>?; var storageReadFailed=false; var previewMode=false

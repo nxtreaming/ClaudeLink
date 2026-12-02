@@ -42,6 +42,7 @@ public partial class ClaudeProbeWindow : Window
         if (view is null) return;
         view.Filter = item => item is ProbeRow row && (OnlySelected.IsChecked != true || row.Picked) &&
             row.Node.Name.Contains(Search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase);
+        EmptyResults.Visibility = view.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Render(string? message = null)
@@ -51,6 +52,7 @@ public partial class ClaudeProbeWindow : Window
         StartButton.Content = cancellation is null ? "开始检测" : "取消检测";
         CloseButton.IsEnabled = cancellation is null;
         Progress.Text = message ?? (count == 0 ? "请勾选需要检测的节点" : $"已选 {count} / {ClaudeConnectivity.MaxNodes} 个节点");
+        AuthHint.Visibility = rows.Any(row => row.Result?.Code == 401) ? Visibility.Visible : Visibility.Collapsed;
         foreach (var row in rows) row.Changed();
     }
 
@@ -104,6 +106,24 @@ public partial class ClaudeProbeWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
+    private void ClearFilter_Click(object sender, RoutedEventArgs e)
+    {
+        Search.Clear();
+        OnlySelected.IsChecked = false;
+        Search.Focus();
+    }
+
+    internal void PreviewResults()
+    {
+        if (!Environment.GetCommandLineArgs().Contains("--smoke-test")) throw new InvalidOperationException("Isolated UI fixture required.");
+        var sample = rows.Where(row => row.Picked).Take(3).ToArray();
+        sample[0].Result = new("reachable",401,282);
+        sample[1].Result = new("timeout");
+        sample[2].Result = new("tls");
+        OnlySelected.IsChecked = true;
+        Render("界面示例 · 1 个节点 API 可达");
+    }
+
     private sealed class ProbeRow(ProxyNode node, bool picked, ClaudeProbeWindow window) : INotifyPropertyChanged
     {
         private bool isPicked = picked;
@@ -116,7 +136,7 @@ public partial class ClaudeProbeWindow : Window
             {
                 if (isPicked == value || !CanPick) return;
                 isPicked = value;
-                window.view.Refresh();
+                window.FilterChanged(window, new RoutedEventArgs());
                 window.Render();
             }
         }

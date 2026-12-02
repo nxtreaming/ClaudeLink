@@ -15,7 +15,8 @@
    <TextBlock Text="节点名称" VerticalAlignment="Center" Margin="0,0,10,0"/>
    <TextBox x:Name="Search" TextChanged="FilterChanged" AutomationProperties.Name="搜索节点名称" ToolTip="搜索节点名称"/>
   </DockPanel>
-  <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+  <Grid Grid.Row="2">
+  <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <ItemsControl x:Name="Rows">
      <ItemsControl.ItemTemplate><DataTemplate>
@@ -35,8 +36,16 @@
     </ItemsControl>
    </ScrollViewer>
   </Border>
+  <StackPanel x:Name="EmptyResults" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
+   <TextBlock Text="没有符合条件的节点" Style="{StaticResource MutedText}" HorizontalAlignment="Center"/>
+   <Button Content="清空筛选" Click="ClearFilter_Click" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+  </StackPanel>
+  </Grid>
   <Grid Grid.Row="3" Margin="0,14,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <TextBlock x:Name="Progress" Style="{StaticResource MutedText}" Margin="0,0,0,10" AutomationProperties.LiveSetting="Polite"/>
+   <StackPanel Margin="0,0,0,10">
+    <TextBlock x:Name="Progress" Style="{StaticResource MutedText}" AutomationProperties.LiveSetting="Polite"/>
+    <TextBlock x:Name="AuthHint" Text="HTTP 401 表示 API 已响应，账户授权需在 Claude 客户端确认。" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" Visibility="Collapsed"/>
+   </StackPanel>
    <WrapPanel Grid.Row="1" HorizontalAlignment="Right">
     <Button x:Name="CloseButton" Content="关闭" IsCancel="True" Margin="0,0,8,0" Click="Close_Click"/>
     <Button x:Name="StartButton" Content="开始检测" Style="{StaticResource PrimaryButton}" Click="Start_Click"/>

@@ -38,6 +38,10 @@ import SwiftUI
             guard let probeSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing Claude probe sheet") }
             try saveView(probeSheet,to:url.appendingPathComponent("claude-probe.png"))
             model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
+            model.previewClaudeResults=true
+            model.showingClaudeProbe=true; try await Task.sleep(for:.milliseconds(700))
+            if let resultSheet=window.sheets.first?.contentView { try saveView(resultSheet,to:url.appendingPathComponent("claude-probe-results.png")) }
+            model.showingClaudeProbe=false; try await Task.sleep(for:.milliseconds(400))
             model.page="环境设置"; model.showingStorage=true; try await Task.sleep(for:.milliseconds(800))
             guard let storageSheet=window.sheets.first?.contentView else { throw ClientError.message("Missing storage sheet") }
             try saveView(storageSheet,to:url.appendingPathComponent("storage.png"))
